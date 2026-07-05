@@ -198,16 +198,20 @@
     (lambda (state-box size) size)))
 
 ;;@doc
-;; Push the overlay for `spec` with `state` (a fresh state struct). Returns the
-;; state box, which typed commands can keep to refresh the view out-of-band.
-(define (open-overlay-view! spec state)
+;; Push the overlay for `spec` with `state` (a fresh state struct). An optional
+;; `on-open` is called with the state box before the push, for a view that
+;; needs to keep the box (e.g. to refresh out-of-band); it must not return the
+;; box. This function ends in `push-component!` so a typed command invoking it
+;; returns a value Helix does not echo.
+(define (open-overlay-view! spec state . opt)
   (let* ([state-box (box state)]
+         [on-open (if (pair? opt) (car opt) #f)]
          [component (new-component! (overlay-view-name spec)
                      state-box
                      (lambda (sb rect buffer) (render-overlay spec sb rect buffer))
                      (overlay-handlers spec))])
-    (push-component! component)
-    state-box))
+    (when on-open (on-open state-box))
+    (push-component! component)))
 
 ;;@doc
 ;; Run the spec's #:on-close hook, then pop the component by name.
