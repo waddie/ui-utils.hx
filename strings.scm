@@ -206,11 +206,7 @@
 ;; Word-wrap `text` to `max-width` with full reflow, preserving blank lines
 ;; (paragraph breaks on double newlines).
 ;;
-;; Assembled with cons/reverse only (no `append`/`map`): under Helix's bundled
-;; Steel, building the result with iterative `append` produced a malformed
-;; list whose `null?`/`pair?`/`car`/`cdr`/`map` reported it empty while
-;; `length` reported its true size, so downstream traversal silently dropped
-;; every line. See QUIRKS.md.
+;; Assembled with cons/reverse only (no `append`/`map`).
 (define (word-wrap text max-width)
   (let ([paragraphs (split-many text "\n\n")])
     ;; `acc` accumulates lines in reverse; a blank separator is inserted

@@ -105,8 +105,7 @@
       tag->style
       overlay-scale)))
 
-;; Each branch returns a real value, never bare (void): Steel miscompiles a
-;; function whose every tail branch evaluates to void (see QUIRKS.md).
+;; Each branch returns a real value, never bare (void).
 (define (default-move rows get-cursor set-cursor!)
   (lambda (state delta)
     (let* ([n (length (rows state))]
