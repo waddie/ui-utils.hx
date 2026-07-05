@@ -1,0 +1,132 @@
+;; Copyright (C) 2026 Tom Waddington
+;; SPDX-License-Identifier: MIT
+
+;;; draw.scm - buffer drawing helpers
+;;;
+;;; Pure presentation: it knows nothing of the caller's model. The caller
+;;; hands over a list of "rows" (each a hash with display `text` and a style
+;;; `tag`) plus cursor and scroll positions, and these helpers paint them into
+;;; the component buffer with a border, a title, and a status line. Styling is
+;;; injected: every function takes an optional trailing tag->style (see
+;;; style.scm), defaulting to `default-tag->style`. Requires helix/components.
+
+(require-builtin helix/components)
+(require "strings.scm")
+(require "style.scm")
+
+(provide bordered-block
+  draw-frame
+  visible-row-count
+  draw-rows
+  draw-status-line
+  draw-filter-bar
+  draw-scroll-indicator)
+
+;;@doc
+;; A plain full border block in the theme's colours. `(bordered-block 'quiet)`
+;; uses the background colour for the border lines too (the nrepl.hx picker
+;; idiom, a near-invisible frame); the default uses the foreground colour.
+(define (bordered-block . opt)
+  (let ([line-color (if (and (pair? opt) (eq? (car opt) 'quiet))
+                     (theme->bg *helix.cx*)
+                     (theme->fg *helix.cx*))])
+    (make-block (theme->bg *helix.cx*) line-color "all" "plain")))
+
+;;@doc
+;; Draw a bordered frame over `rect` with `title` centred on the top border.
+;; Returns the inner content area (rect minus the one-cell border).
+(define (draw-frame buffer rect title . opt)
+  (let ([tag->style (if (pair? opt) (car opt) default-tag->style)])
+    (buffer/clear buffer rect)
+    (block/render buffer rect (bordered-block))
+    (let ([x (area-x rect)]
+          [y (area-y rect)]
+          [w (area-width rect)])
+      (when (> w 4)
+        (frame-set-string! buffer (+ x 2) y
+          (truncate-string title (- w 4))
+          (tag->style 'title #f))))
+    (area (+ (area-x rect) 2)
+      (+ (area-y rect) 1)
+      (max 0 (- (area-width rect) 4))
+      (max 0 (- (area-height rect) 2)))))
+
+;;@doc
+;; Rows that fit in `area`, reserving the last line for the status line.
+(define (visible-row-count area)
+  (max 1 (- (area-height area) 1)))
+
+;;@doc
+;; Draw the visible slice of `rows` into `area`, starting at scroll `top`,
+;; highlighting the `cursor` row. Optional `marked` is a list of marked row
+;; indices, drawn bold; optional `tag->style` overrides the styling. Each row
+;; is a hash with 'text and 'tag.
+(define (draw-rows buffer area rows cursor top . opt)
+  (let* ([marked (if (pair? opt) (car opt) '())]
+         [tag->style (if (and (pair? opt) (pair? (cdr opt))) (cadr opt) default-tag->style)]
+         [x (area-x area)]
+         [y (area-y area)]
+         [w (area-width area)]
+         [height (visible-row-count area)]
+         [total (length rows)]
+         [end (min total (+ top height))])
+    (let loop ([i top])
+      (when (< i end)
+        (let* ([row (list-ref rows i)]
+               [tag (hash-ref row 'tag)]
+               [text (hash-ref row 'text)]
+               [selected? (= i cursor)]
+               [marked? (and (not selected?) (member i marked) #t)]
+               [screen-y (+ y (- i top))])
+          (frame-set-string! buffer x screen-y
+            (pad-right (truncate-string text w) w)
+            (tag->style tag selected? marked?))
+          (loop (+ i 1)))))))
+
+;;@doc
+;; Draw `text` on the bottom line of `area` (the status/echo line), styled by
+;; `tag` (through the optional `tag->style`).
+(define (draw-status-line buffer area text tag . opt)
+  (let ([tag->style (if (pair? opt) (car opt) default-tag->style)]
+        [x (area-x area)]
+        [y (+ (area-y area) (- (area-height area) 1))]
+        [w (area-width area)])
+    (when (> w 0)
+      (frame-set-string! buffer x y
+        (pad-right (truncate-string text w) w)
+        (tag->style tag #f)))))
+
+;;@doc
+;; Draw a Helix-style filter input line: filter text + block cursor on the
+;; left, "filtered/total" count right-aligned.
+(define (draw-filter-bar buffer x y width filter-text filtered-count total-count)
+  (let* ([cursor-char "█"]
+         [count-text (string-append (number->string filtered-count) "/" (number->string total-count))]
+         [count-len (string-length count-text)]
+         [text-style (style)]
+         [max-filter-width (- width count-len 1)])
+    ;; Clear the line
+    (frame-set-string! buffer x y (make-string width #\space) (style))
+    ;; Filter text with cursor (left side)
+    (let ([display-text (string-append filter-text cursor-char)])
+      (frame-set-string! buffer x y (truncate-string/dots display-text max-filter-width) text-style))
+    ;; Count (right side)
+    (frame-set-string! buffer (+ x (- width count-len)) y count-text text-style)))
+
+;;@doc
+;; Draw a vertical scrollbar at column `x`: a full-height track with a thumb
+;; sized and positioned for `scroll`/`total`/`visible`.
+(define (draw-scroll-indicator buffer x y height scroll total visible)
+  (let* ([scrollbar-height (max 1 (quotient (* height visible) total))]
+         [scrollbar-pos (quotient (* scroll height) total)]
+         [track-style (style-fg (style) Color/Gray)])
+    ;; Track
+    (let loop ([i 0])
+      (when (< i height)
+        (frame-set-string! buffer x (+ y i) "│" track-style)
+        (loop (+ i 1))))
+    ;; Thumb
+    (let loop ([i scrollbar-pos])
+      (when (< i (min height (+ scrollbar-pos scrollbar-height)))
+        (frame-set-string! buffer x (+ y i) "█" (style-fg (style) Color/Blue))
+        (loop (+ i 1))))))
