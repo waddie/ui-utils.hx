@@ -3,10 +3,14 @@
 Shared UI functions for my Helix plug-ins ([juju](https://github.com/waddie/juju),
 [nrepl.hx](https://github.com/waddie/nrepl.hx)): overlay geometry, frame and
 row drawing, key-event predicates, scroll math, a scrollable overlay-view
-shell, a transient menu, and a filterable list picker, all built on Steel’s
+shell, a transient menu, and a filterable list picker, built on top of Steel’s
 `helix/components`.
 
-Not a plugin: there is nothing to require from `init.scm`.
+There are some `/examples`, but for real world use check the plug-ins above.
+
+Probably vendor this if you want to use it in a plug-in of your own: high
+likelihood of breaking changes, at least until Steel is in a stable Helix
+release.
 
 ## Installation
 
@@ -25,10 +29,6 @@ manual install from a checkout:
 ./install.sh
 ```
 
-Forge skips already-installed packages, so to update an existing install run
-`forge pkg install --force`, or re-run `install.sh`. One installed copy serves
-every plugin that depends on it; upgrade dependent plugins together.
-
 ## Consuming from a plugin
 
 ```scheme
@@ -42,8 +42,7 @@ Helix dependencies; the drawing and component modules (`style`, `draw`,
 `overlay-view`, `menu`, `picker`) require `helix/components` and only load
 inside Helix.
 
-There is no library-level mutable state: plugins sharing the one Steel VM in
-Helix must not affect each other, so styles and overlay scale are passed per
+There is no library-level mutable state: styles and overlay scale are passed per
 call (a `tag->style` function, an `#:overlay-scale` thunk).
 
 ## Development
