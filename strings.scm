@@ -194,7 +194,7 @@
     acc
     (cons-all (cdr lst) (cons (car lst) acc))))
 
-;; Join `lines` into one string, each trimmed and space-separated. Avoids `map`.
+;; Join `lines` into one string, each trimmed and space-separated.
 (define (join-trimmed lines)
   (let loop ([xs lines]
              [acc ""])
@@ -205,8 +205,6 @@
 ;;@doc
 ;; Word-wrap `text` to `max-width` with full reflow, preserving blank lines
 ;; (paragraph breaks on double newlines).
-;;
-;; Assembled with cons/reverse only (no `append`/`map`).
 (define (word-wrap text max-width)
   (let ([paragraphs (split-many text "\n\n")])
     ;; `acc` accumulates lines in reverse; a blank separator is inserted
