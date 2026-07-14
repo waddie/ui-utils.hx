@@ -55,6 +55,7 @@
     keys
     close-mode
     empty-message
+    allow-empty?
     page-size
     scroll-padding
     overlay-scale)
@@ -89,7 +90,10 @@
 ;;   #:accept-actions  list of (cons event-pred (item -> any)) before Enter
 ;;   #:keys            (state-box event) -> event-result or #f (checked first)
 ;;   #:close-mode      'return-close or 'pop
-;;   #:empty-message   echoed when opened with no items
+;;   #:empty-message   echoed when opened with no items, or rendered in the
+;;                     body under #:allow-empty?
+;;   #:allow-empty?    open even with zero items, rendering empty-message in
+;;                     the list body (#f)
 ;;   #:page-size / #:scroll-padding / #:overlay-scale  geometry tuning
 (define (make-picker #:name name
          #:items
@@ -138,6 +142,8 @@
          [close-mode 'return-close]
          #:empty-message
          [empty-message "Nothing to select"]
+         #:allow-empty?
+         [allow-empty? #f]
          #:page-size
          [page-size PAGE-SIZE]
          #:scroll-padding
@@ -166,6 +172,7 @@
       keys
       close-mode
       empty-message
+      allow-empty?
       page-size
       scroll-padding
       overlay-scale)))
@@ -338,30 +345,34 @@
     y))
 
 (define (draw-picker-list buffer x y width height state spec)
-  (let* ([filtered (picker-state-filtered state)]
-         [cursor (picker-state-cursor state)]
-         [scroll (picker-state-scroll state)]
-         [total (length filtered)]
-         [end (min total (+ scroll (max 0 height)))]
-         [widths (and (picker-spec-columns spec)
-                  (column-widths (picker-spec-columns spec)
-                    width
-                    (picker-spec-min-display-width spec)
-                    (picker-spec-column-spacing spec)))])
-    (let loop ([i scroll])
-      (when (< i end)
-        (let* ([item (list-ref filtered i)]
-               [cursor? (= i cursor)]
-               [text (if widths
-                      (format-column-row (if cursor? "> " "  ")
-                        (picker-spec-columns spec)
-                        widths
-                        item)
-                      (simple-row-text spec state item cursor?))])
-          (frame-set-string! buffer x (+ y (- i scroll))
-            (truncate-string/dots text width)
-            (row-style spec item cursor?))
-          (loop (+ i 1)))))))
+  (if (null? (picker-spec-items spec))
+    (frame-set-string! buffer x y
+      (truncate-string/dots (picker-spec-empty-message spec) width)
+      (style-fg (style) Color/Gray))
+    (let* ([filtered (picker-state-filtered state)]
+           [cursor (picker-state-cursor state)]
+           [scroll (picker-state-scroll state)]
+           [total (length filtered)]
+           [end (min total (+ scroll (max 0 height)))]
+           [widths (and (picker-spec-columns spec)
+                    (column-widths (picker-spec-columns spec)
+                      width
+                      (picker-spec-min-display-width spec)
+                      (picker-spec-column-spacing spec)))])
+      (let loop ([i scroll])
+        (when (< i end)
+          (let* ([item (list-ref filtered i)]
+                 [cursor? (= i cursor)]
+                 [text (if widths
+                        (format-column-row (if cursor? "> " "  ")
+                          (picker-spec-columns spec)
+                          widths
+                          item)
+                        (simple-row-text spec state item cursor?))])
+            (frame-set-string! buffer x (+ y (- i scroll))
+              (truncate-string/dots text width)
+              (row-style spec item cursor?))
+            (loop (+ i 1))))))))
 
 (define (draw-picker-preview buffer x y width height state spec)
   (let ([item (picker-current-item state)])
@@ -526,9 +537,10 @@
 
 ;;@doc
 ;; Open the picker for `spec`. Echoes the spec's empty-message and does not
-;; open when there are no items. Returns the state box (or #f).
+;; open when there are no items, unless the spec allows empty pickers (then
+;; the message is rendered in the list body). Returns the state box (or #f).
 (define (show-picker! spec)
-  (if (null? (picker-spec-items spec))
+  (if (and (null? (picker-spec-items spec)) (not (picker-spec-allow-empty? spec)))
     (begin
       (set-status! (picker-spec-empty-message spec))
       #f)
