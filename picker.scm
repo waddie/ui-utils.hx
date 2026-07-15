@@ -39,6 +39,7 @@
   (name items item-label columns min-display-width column-spacing
     filter?
     filter-fn
+    on-filter-change
     preview
     preview-empty
     preview-missing
@@ -76,6 +77,8 @@
 ;;   #:min-display-width / #:column-spacing  column collapse threshold / gap
 ;;   #:filter?         type-to-filter with a filter bar (#f)
 ;;   #:filter-fn       (items text) -> items; default fuzzy over item-label
+;;   #:on-filter-change  (text) -> any; called after the filter text actually
+;;                     changes (not on refilter), e.g. to refetch items
 ;;   #:preview         (item width) -> list of (text . style), or #f=loading;
 ;;                     enables the two-pane layout
 ;;   #:preview-empty / #:preview-missing   pane text when no item / #f lines
@@ -110,6 +113,8 @@
          [filter? #f]
          #:filter-fn
          [filter-fn #f]
+         #:on-filter-change
+         [on-filter-change #f]
          #:preview
          [preview #f]
          #:preview-empty
@@ -156,6 +161,7 @@
     (picker-spec name items item-label columns min-display-width column-spacing
       filter?
       resolved-filter
+      on-filter-change
       preview
       preview-empty
       preview-missing
@@ -225,11 +231,16 @@
   c)
 
 (define (set-filter! spec state text)
-  (set-picker-state-filtered! state ((picker-spec-filter-fn spec) (picker-spec-items spec) text))
-  (set-picker-state-filter-text! state text)
-  (set-picker-state-cursor! state 0)
-  (set-picker-state-scroll! state 0)
-  (set-picker-state-preview-scroll! state 0))
+  (let ([old-text (picker-state-filter-text state)])
+    (set-picker-state-filtered! state ((picker-spec-filter-fn spec) (picker-spec-items spec) text))
+    (set-picker-state-filter-text! state text)
+    (set-picker-state-cursor! state 0)
+    (set-picker-state-scroll! state 0)
+    (set-picker-state-preview-scroll! state 0)
+    ;; Only on a genuine text change: picker-refilter! re-enters with the same
+    ;; text and must not re-trigger the callback.
+    (when (and (picker-spec-on-filter-change spec) (not (equal? old-text text)))
+      ((picker-spec-on-filter-change spec) text))))
 
 ;;@doc
 ;; Re-run the current filter over the spec's items (after the caller mutates
@@ -322,10 +333,13 @@
          [y (if (> y py) (+ y 1) y)]
          [y (if (picker-spec-filter? spec)
              (begin
+               ;; Dynamic pickers (items behind #:filter-fn) keep spec items
+               ;; empty, so never show a total below the match count.
                (draw-filter-bar buffer px y width
                  (picker-state-filter-text state)
                  (length (picker-state-filtered state))
-                 (length (picker-spec-items (picker-state-spec state))))
+                 (max (length (picker-state-filtered state))
+                   (length (picker-spec-items (picker-state-spec state)))))
                (frame-set-string! buffer px (+ y 1) (make-string width #\─) (style))
                (+ y 2))
              y)]
@@ -344,8 +358,11 @@
              y)])
     y))
 
+;; The empty-message keys off the *filtered* list (not the spec items), so
+;; dynamic pickers whose items live behind #:filter-fn render it too, and a
+;; filter with zero matches explains itself instead of showing a blank body.
 (define (draw-picker-list buffer x y width height state spec)
-  (if (null? (picker-spec-items spec))
+  (if (null? (picker-state-filtered state))
     (frame-set-string! buffer x y
       (truncate-string/dots (picker-spec-empty-message spec) width)
       (style-fg (style) Color/Gray))
