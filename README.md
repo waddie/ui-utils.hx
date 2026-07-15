@@ -48,12 +48,18 @@ call (a `tag->style` function, an `#:overlay-scale` thunk).
 ## Development
 
 ```sh
-./tests/run.sh
+sh tests/run-all.sh
 ```
 
-Runs the headless unit tests for the pure modules (`steel` on PATH, run from
-the repo root). Drawing and component modules cannot load outside Helix and
-are verified live.
+Runs the headless unit tests for the pure modules. Each `tests/test-*.scm` file
+is a [steel-test](https://github.com/waddie/steel-test) suite covering one
+module; `run-all.sh` runs them all in file mode and aggregates the exit code.
+
+Requires `steel` on PATH and `steel-test` installed in `~/.steel/cogs` (via
+`forge pkg install --git https://github.com/waddie/steel-test`, or copy the
+package there by hand). Run individual suites with `steel tests/test-nav.scm`.
+
+Drawing and component modules cannot load outside Helix and are verified live.
 
 ## License
 
