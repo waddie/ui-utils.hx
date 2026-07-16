@@ -105,7 +105,6 @@
       tag->style
       overlay-scale)))
 
-;; Each branch returns a real value, never bare (void).
 (define (default-move rows get-cursor set-cursor!)
   (lambda (state delta)
     (let* ([n (length (rows state))]
