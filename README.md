@@ -45,6 +45,25 @@ inside Helix.
 There is no library-level mutable state: styles and overlay scale are passed per
 call (a `tag->style` function, an `#:overlay-scale` thunk).
 
+### Preview lines
+
+A picker's `#:preview` closure returns one entry per line. A line is either a
+`(text . style)` pair, styled as a whole, or a list of such pairs drawn left to
+right as spans:
+
+```scheme
+;; one style for the line
+(cons "plain text" (style))
+
+;; several styles across the line
+(list (cons ":deps " (style-fg (style) Color/Magenta))
+      (cons "{}"     (style)))
+```
+
+`'()` draws a blank line. Span lines are clipped to the pane width without an
+ellipsis, since the cut falls inside one span's styling. See
+`examples/picker-preview.scm`.
+
 ## Development
 
 ```sh
