@@ -79,8 +79,11 @@
 ;;   #:filter-fn       (items text) -> items; default fuzzy over item-label
 ;;   #:on-filter-change  (text) -> any; called after the filter text actually
 ;;                     changes (not on refilter), e.g. to refetch items
-;;   #:preview         (item width) -> list of (text . style), or #f=loading;
-;;                     enables the two-pane layout
+;;   #:preview         (item width) -> list of preview lines, or #f=loading;
+;;                     enables the two-pane layout. A line is either a
+;;                     (text . style) pair, styled as a whole, or a list of
+;;                     such pairs drawn left to right as spans (for syntax
+;;                     highlighting); '() draws a blank line
 ;;   #:preview-empty / #:preview-missing   pane text when no item / #f lines
 ;;   #:preview-scroll-window  clamp preview scroolling to this window (#f: unbounded)
 ;;   #:preview-scrollbar?     draw a scrollbar when lines overflow (#f)
@@ -391,6 +394,24 @@
               (row-style spec item cursor?))
             (loop (+ i 1))))))))
 
+;; One preview line, in either of the two shapes the #:preview contract allows:
+;; a (text . style) pair styled as a whole, or a list of such pairs drawn left
+;; to right as spans. An empty span list draws nothing.
+(define (draw-preview-line buffer x y width line)
+  (cond
+    [(null? line) void]
+    [(string? (car line))
+      (frame-set-string! buffer x y
+        (truncate-string/dots (car line) width)
+        (cdr line))]
+    [else
+      (let loop ([spans (fit-spans line width)]
+                 [dx 0])
+        (when (not (null? spans))
+          (let ([text (car (car spans))])
+            (frame-set-string! buffer (+ x dx) y text (cdr (car spans)))
+            (loop (cdr spans) (+ dx (string-length text))))))]))
+
 (define (draw-picker-preview buffer x y width height state spec)
   (let ([item (picker-current-item state)])
     (if (not item)
@@ -404,11 +425,9 @@
                  [end (min total (+ scroll (min height total)))])
             (let loop ([i scroll])
               (when (< i end)
-                (let ([pair (list-ref lines i)])
-                  (frame-set-string! buffer x (+ y (- i scroll))
-                    (truncate-string/dots (car pair) width)
-                    (cdr pair))
-                  (loop (+ i 1)))))
+                (draw-preview-line buffer x (+ y (- i scroll)) width
+                  (list-ref lines i))
+                (loop (+ i 1))))
             (when (and (picker-spec-preview-scrollbar? spec) (> total height))
               (draw-scroll-indicator buffer (+ x width) y height scroll total
                 (min height total)))))))))
