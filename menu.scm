@@ -21,6 +21,7 @@
 (require "style.scm")
 (require "draw.scm")
 (require "keys.scm")
+(require "component.scm")
 
 (provide show-menu)
 
@@ -69,14 +70,19 @@
     (prompt (string-append (hash-ref entry 'label) ": ")
       (lambda (input) (set-arg! state (hash-ref entry 'flag) (or input ""))))))
 
+;; Pops this component by name, so the caller returns event-result/consume
+;; rather than event-result/close: close pops whatever is top of the stack at
+;; that moment, which after this pop is the layer beneath (or, on the action
+;; path, whatever the action thunk has just pushed). Same convention as
+;; close-picker! in picker.scm.
 (define (close-menu state)
   (pop-last-component-by-name! (menu-state-name state)))
 
 (define (handle-menu state-box event)
   (let ([state (unbox state-box)])
     (cond
-      [(key-event-escape? event) (close-menu state) event-result/close]
-      [(char-is? event #\q) (close-menu state) event-result/close]
+      [(key-event-escape? event) (close-menu state) event-result/consume]
+      [(char-is? event #\q) (close-menu state) event-result/consume]
       [else
         (let ([e (entry-for-key (menu-state-entries state) event)])
           (cond
@@ -92,16 +98,9 @@
                     [switches (menu-state-switches state)])
                 (close-menu state)
                 (thunk switches)
-                event-result/close)]))])))
+                event-result/consume)]))])))
 
 ;;; Lifecycle ;;;
-
-(define (menu-handlers)
-  (hash "handle_event" handle-menu
-    "cursor"
-    (lambda (state-box rect) #f)
-    "required_size"
-    (lambda (state-box size) size)))
 
 ;;@doc
 ;; Open a transient menu titled `title` listing `entries` (built with
@@ -120,5 +119,6 @@
                           name
                           tag->style
                           overlay-scale))]
-         [component (new-component! name state-box render-menu (menu-handlers))])
+         [component (new-component! name state-box render-menu
+                     (component-handlers handle-menu))])
     (push-component! component)))

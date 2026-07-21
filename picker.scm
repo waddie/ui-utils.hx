@@ -29,38 +29,15 @@
 (require "selection.scm")
 (require "picker-model.scm")
 (require "draw.scm")
+(require "component.scm")
 
+;; make-picker and the picker-spec struct live in picker-model.scm so that spec
+;; construction stays Helix-free and testable; they are re-exported here so
+;; consumers keep requiring one module.
 (provide make-picker
   show-picker!
   picker-refilter!
   picker-current-item)
-
-(struct picker-spec
-  (name items item-label columns min-display-width column-spacing
-    filter?
-    filter-fn
-    on-filter-change
-    preview
-    preview-empty
-    preview-missing
-    preview-scroll-window
-    preview-scrollbar?
-    multi-select?
-    initial-selection
-    title
-    instructions
-    selected-style
-    item-style
-    on-accept
-    accept-actions
-    keys
-    close-mode
-    empty-message
-    allow-empty?
-    page-size
-    scroll-padding
-    overlay-scale)
-  #:transparent)
 
 ;; filtered/cursor/scroll/preview-scroll/filter-text/selected mutate in place;
 ;; preview-width tracks the pane width across renders so preview scrolling can
@@ -69,122 +46,16 @@
   #:mutable
   #:transparent)
 
-;;@doc
-;; Build a picker spec. Required: `#:name` (component name), `#:items` (an
-;; opaque list). Options:
-;;   #:item-label      item -> string for simple rows and the default filter
-;;   #:columns         list of picker-column for a columned list (#f: simple)
-;;   #:min-display-width / #:column-spacing  column collapse threshold / gap
-;;   #:filter?         type-to-filter with a filter bar (#f)
-;;   #:filter-fn       (items text) -> items; default fuzzy over item-label
-;;   #:on-filter-change  (text) -> any; called after the filter text actually
-;;                     changes (not on refilter), e.g. to refetch items
-;;   #:preview         (item width) -> list of preview lines, or #f=loading;
-;;                     enables the two-pane layout. A line is either a
-;;                     (text . style) pair, styled as a whole, or a list of
-;;                     such pairs drawn left to right as spans (for syntax
-;;                     highlighting); '() draws a blank line
-;;   #:preview-empty / #:preview-missing   pane text when no item / #f lines
-;;   #:preview-scroll-window  clamp preview scroolling to this window (#f: unbounded)
-;;   #:preview-scrollbar?     draw a scrollbar when lines overflow (#f)
-;;   #:multi-select?   Space/Tab checkbox selection; accept passes item list
-;;   #:initial-selection      pre-selected items (multi-select)
-;;   #:title / #:instructions  header lines above the list
-;;   #:selected-style  'blue or 'theme (ui.menu.selected) for the cursor row
-;;   #:item-style      item -> style or #f (non-cursor rows, e.g. warnings)
-;;   #:on-accept       payload -> any; item, or item list when multi-select
-;;   #:accept-actions  list of (cons event-pred (item -> any)) before Enter
-;;   #:keys            (state-box event) -> event-result or #f (checked first)
-;;   #:close-mode      'return-close or 'pop
-;;   #:empty-message   echoed when opened with no items, or rendered in the
-;;                     body under #:allow-empty?
-;;   #:allow-empty?    open even with zero items, rendering empty-message in
-;;                     the list body (#f)
-;;   #:page-size / #:scroll-padding / #:overlay-scale  geometry tuning
-(define (make-picker #:name name
-         #:items
-         items
-         #:item-label
-         [item-label (lambda (item) (to-string item))]
-         #:columns
-         [columns #f]
-         #:min-display-width
-         [min-display-width 30]
-         #:column-spacing
-         [column-spacing 2]
-         #:filter?
-         [filter? #f]
-         #:filter-fn
-         [filter-fn #f]
-         #:on-filter-change
-         [on-filter-change #f]
-         #:preview
-         [preview #f]
-         #:preview-empty
-         [preview-empty "Nothing selected"]
-         #:preview-missing
-         [preview-missing "Loading..."]
-         #:preview-scroll-window
-         [preview-scroll-window #f]
-         #:preview-scrollbar?
-         [preview-scrollbar? #f]
-         #:multi-select?
-         [multi-select? #f]
-         #:initial-selection
-         [initial-selection '()]
-         #:title
-         [title #f]
-         #:instructions
-         [instructions #f]
-         #:selected-style
-         [selected-style 'blue]
-         #:item-style
-         [item-style (lambda (item) #f)]
-         #:on-accept
-         [on-accept (lambda (payload) #t)]
-         #:accept-actions
-         [accept-actions '()]
-         #:keys
-         [keys (lambda (state-box event) #f)]
-         #:close-mode
-         [close-mode 'return-close]
-         #:empty-message
-         [empty-message "Nothing to select"]
-         #:allow-empty?
-         [allow-empty? #f]
-         #:page-size
-         [page-size PAGE-SIZE]
-         #:scroll-padding
-         [scroll-padding SCROLL-PADDING]
-         #:overlay-scale
-         [overlay-scale (lambda () 90)])
-  (let ([resolved-filter (if (and filter? (not filter-fn))
-                          (label-fuzzy-filter item-label)
-                          filter-fn)])
-    (picker-spec name items item-label columns min-display-width column-spacing
-      filter?
-      resolved-filter
-      on-filter-change
-      preview
-      preview-empty
-      preview-missing
-      preview-scroll-window
-      preview-scrollbar?
-      multi-select?
-      initial-selection
-      title
-      instructions
-      selected-style
-      item-style
-      on-accept
-      accept-actions
-      keys
-      close-mode
-      empty-message
-      allow-empty?
-      page-size
-      scroll-padding
-      overlay-scale)))
+;; The spec's filter function, defaulting to fuzzy-match over item labels when
+;; the spec asked for filtering without supplying one. Resolved here at use
+;; rather than in make-picker so that spec construction touches no Helix
+;; builtin and stays headlessly testable.
+(define (spec-filter-fn spec)
+  (let ([given (picker-spec-filter-fn spec)])
+    (if given
+      given
+      (and (picker-spec-filter? spec)
+        (label-fuzzy-filter (picker-spec-item-label spec))))))
 
 ;; The default filter: fuzzy-match (a Helix builtin) over item labels, mapped
 ;; back to items. When items are their own labels this reduces to the plain
@@ -197,8 +68,7 @@
         (let* ([label->item (map (lambda (item) (cons (item-label item) item)) items)]
                [labels (map car label->item)]
                [ranked (string-filter labels text)])
-          ;; ranked is a subset of labels, so assoc always resolves.
-          (map (lambda (l) (cdr (assoc l label->item))) ranked))))))
+          (labels->items ranked label->item))))))
 
 ;;; State reads ;;;
 
@@ -235,7 +105,7 @@
 
 (define (set-filter! spec state text)
   (let ([old-text (picker-state-filter-text state)])
-    (set-picker-state-filtered! state ((picker-spec-filter-fn spec) (picker-spec-items spec) text))
+    (set-picker-state-filtered! state ((spec-filter-fn spec) (picker-spec-items spec) text))
     (set-picker-state-filter-text! state text)
     (set-picker-state-cursor! state 0)
     (set-picker-state-scroll! state 0)
@@ -250,24 +120,27 @@
 ;; item-derived data). A no-op for pickers without a filter.
 (define (picker-refilter! state)
   (let ([spec (picker-state-spec state)])
-    (if (picker-spec-filter-fn spec)
-      (begin (set-filter! spec state (picker-state-filter-text state)) #t)
-      #t)))
+    (when (spec-filter-fn spec)
+      (set-filter! spec state (picker-state-filter-text state)))
+    #t))
 
 (define (scroll-preview! spec state delta)
-  (let ([item (picker-current-item state)]
-        [window (picker-spec-preview-scroll-window spec)]
+  (let ( ;; The windowed branch re-derives the line count from the preview
+        ;; closure, so it needs both: a window set without a preview would
+        ;; otherwise apply #f.
+        [window (and (picker-spec-preview-scroll-window spec)
+                 (picker-spec-preview spec)
+                 (picker-spec-preview-scroll-window spec))]
         [cur (picker-state-preview-scroll state)])
     (if (not window)
-      (begin (set-picker-state-preview-scroll! state (max 0 (+ cur delta))) #t)
-      (let ([lines (and item
-                    ((picker-spec-preview spec) item (picker-state-preview-width state)))])
-        (if (list? lines)
-          (begin
-            (set-picker-state-preview-scroll! state
-              (clamp-scroll cur delta (length lines) window))
-            #t)
-          #t)))))
+      (set-picker-state-preview-scroll! state (max 0 (+ cur delta)))
+      (let* ([item (picker-current-item state)]
+             [lines (and item
+                     ((picker-spec-preview spec) item (picker-state-preview-width state)))])
+        (when (list? lines)
+          (set-picker-state-preview-scroll! state
+            (clamp-scroll cur delta (length lines) window)))))
+    #t))
 
 ;;; Rendering ;;;
 
@@ -422,7 +295,7 @@
           (frame-set-string! buffer x y (picker-spec-preview-missing spec) (style))
           (let* ([scroll (picker-state-preview-scroll state)]
                  [total (length lines)]
-                 [end (min total (+ scroll (min height total)))])
+                 [end (min total (+ scroll height))])
             (let loop ([i scroll])
               (when (< i end)
                 (draw-preview-line buffer x (+ y (- i scroll)) width
@@ -523,28 +396,28 @@
     [(key-event-home? event) (boundary-cursor! spec state 'first) event-result/consume]
     [(key-event-end? event) (boundary-cursor! spec state 'last) event-result/consume]
     [else
+      ;; Modified keys still carry a char (that is how ctrl-char? works), so an
+      ;; unhandled Ctrl-a or Alt-f would otherwise insert a bare letter into the
+      ;; filter. Only unmodified and shifted keypresses are text.
       (let ([ch (key-event-char event)])
-        (when ch
+        (when (and ch (or (no-modifier? event) (shift-modifier? event)))
           (set-filter! spec state
             (string-append (picker-state-filter-text state) (string ch)))))
       event-result/consume]))
 
-;; The plain profile (server/alias pickers): j/k tested as bare chars (the
-;; historical loose check, which also matches with Ctrl held), Space/Tab
-;; multi-select toggles.
+;; The plain profile (server/alias pickers): j/k movement and, under
+;; multi-select, Space/Tab toggles. Keys go through char-is?, so a modified
+;; keypress (Ctrl-j) no longer moves the cursor the way the older bare
+;; key-event-char comparison allowed.
 (define (handle-plain-keys spec state state-box event)
   (cond
-    [(or (key-event-up? event)
-        (and (key-event-char event) (equal? (key-event-char event) #\k)))
+    [(or (key-event-up? event) (char-is? event #\k))
       (move-cursor! spec state -1)
       event-result/consume]
-    [(or (key-event-down? event)
-        (and (key-event-char event) (equal? (key-event-char event) #\j)))
+    [(or (key-event-down? event) (char-is? event #\j))
       (move-cursor! spec state 1)
       event-result/consume]
-    [(and (picker-spec-multi-select? spec)
-        (key-event-char event)
-        (equal? (key-event-char event) #\space))
+    [(and (picker-spec-multi-select? spec) (char-is? event #\space))
       (toggle-current! state)
       event-result/consume]
     [(and (picker-spec-multi-select? spec) (key-event-tab? event))
@@ -555,21 +428,12 @@
 
 (define (toggle-current! state)
   (let ([item (picker-current-item state)])
-    (if item
-      (begin
-        (set-picker-state-selected! state
-          (toggle-value (picker-state-selected state) item))
-        #t)
-      #t)))
+    (when item
+      (set-picker-state-selected! state
+        (toggle-value (picker-state-selected state) item)))
+    #t))
 
 ;;; Lifecycle ;;;
-
-(define (picker-handlers)
-  (hash "handle_event" handle-picker
-    "cursor"
-    (lambda (state-box rect) #f)
-    "required_size"
-    (lambda (state-box size) size)))
 
 ;;@doc
 ;; Open the picker for `spec`. Echoes the spec's empty-message and does not
@@ -587,11 +451,11 @@
                    0
                    ""
                    (picker-spec-initial-selection spec)
-                   60)]
+                   INITIAL-PREVIEW-WIDTH)]
            [state-box (box state)]
            [component (new-component! (picker-spec-name spec)
                        state-box
                        render-picker
-                       (picker-handlers))])
+                       (component-handlers handle-picker))])
       (push-component! component)
       state-box)))

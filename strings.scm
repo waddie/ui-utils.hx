@@ -33,8 +33,14 @@
   word-wrap
   word-wrap-line)
 
-;; `split-many` (used throughout this module) is a Steel prelude global,
-;; always in scope without a require - the same way `map`/`filter` are.
+;; `split-many` and `string-join` (used throughout this module) are Steel
+;; prelude globals, always in scope without a require - the same way
+;; `map`/`filter` are.
+;;
+;; `trim-start` and `trim-end` are also prelude globals, and the definitions
+;; below shadow them. The shadowing is deliberate (this module owns its
+;; whitespace set) and the behaviour matches, but note that a consumer
+;; requiring this module gets these rather than the prelude's.
 
 ;;@doc
 ;; Split a string into a list of lines on newline. A trailing newline does not
@@ -196,11 +202,7 @@
 
 ;; Join `lines` into one string, each trimmed and space-separated.
 (define (join-trimmed lines)
-  (let loop ([xs lines]
-             [acc ""])
-    (if (null? xs)
-      acc
-      (loop (cdr xs) (string-append acc (string-trim (car xs)) " ")))))
+  (string-join (map string-trim lines) " "))
 
 ;;@doc
 ;; Word-wrap `text` to `max-width` with full reflow, preserving blank lines

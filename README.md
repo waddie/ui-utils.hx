@@ -37,10 +37,15 @@ manual install from a checkout:
 ```
 
 Modules are documented in their headers. The pure modules (`strings`, `scroll`,
-`geometry`, `keys`, `nav`, `selection`, `menu-model`, `picker-model`) have no
-Helix dependencies; the drawing and component modules (`style`, `draw`,
-`overlay-view`, `menu`, `picker`) require `helix/components` and only load
-inside Helix.
+`nav`, `selection`, `menu-model`, `picker-model`, `geometry-model`,
+`component`) have no Helix dependencies and load under the bare `steel` CLI;
+the rest (`geometry`, `keys`, `style`, `draw`, `overlay-view`, `menu`,
+`picker`) require `helix/components` and only load inside Helix.
+
+The `-model` modules hold the logic their component shell would otherwise bury
+behind `helix/components`: `geometry-model` is the overlay and pane arithmetic
+that `geometry` wraps in `area` structs, and `picker-model` owns `make-picker`
+and the picker spec so that spec construction stays testable.
 
 There is no library-level mutable state: styles and overlay scale are passed per
 call (a `tag->style` function, an `#:overlay-scale` thunk).

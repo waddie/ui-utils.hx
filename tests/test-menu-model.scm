@@ -38,6 +38,17 @@
   (testing "menu-entry-key"
     (is (not (menu-entry-key (car MENU-ENTRIES))) "entry key of info is #f")
     (is (= #\a (menu-entry-key (list-ref MENU-ENTRIES 1))) "entry key of switch"))
+  ;; menu-rows guards every switch-state lookup with hash-contains?, so an
+  ;; entry whose flag was never seeded renders as off rather than raising.
+  (testing "flag missing from the switch state"
+    (is (= "  a  [ ] --autosquash"
+         (hash-ref (list-ref (menu-rows MENU-ENTRIES (hash)) 1) 'text))
+      "switch with no state reads as off")
+    (is (= 'file (hash-ref (list-ref (menu-rows MENU-ENTRIES (hash)) 1) 'tag))
+      "switch with no state tags as off")
+    (is (= "  n  -n count: (unset)"
+         (hash-ref (list-ref (menu-rows MENU-ENTRIES (hash)) 2) 'text))
+      "arg with no state reads as unset"))
   (testing "arg unset"
     (is (= "  n  -n count: (unset)" (hash-ref (list-ref MENU-UNSET-ROWS 0) 'text)) "arg row unset text")
     (is (= 'file (hash-ref (list-ref MENU-UNSET-ROWS 0) 'tag)) "arg row unset tag")))

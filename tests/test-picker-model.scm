@@ -38,7 +38,26 @@
     (is (= 0 (clamp-scroll 0 10 5 20)) "fits window"))
   (testing "make-string-filter"
     (is (= '("ab" "cd") (flt '("ab" "cd") "")) "empty text keeps all")
-    (is (= '("abc") (flt '("abc" "xyz") "ab")) "narrows")))
+    (is (= '("abc") (flt '("abc" "xyz") "ab")) "narrows")
+    ;; Above FUZZY-PREFILTER-THRESHOLD a substring pre-filter bounds the
+    ;; candidate set before the fuzzy fn sees it. Build a list over the
+    ;; threshold where only one entry can survive the pre-filter.
+    (is (= '("needle")
+         (flt (cons "needle" (map (lambda (i) "hay") (range 0 FUZZY-PREFILTER-THRESHOLD)))
+           "needle"))
+      "prefilters above the threshold"))
+  (testing "labels->items"
+    (is (= '(1 2) (labels->items '("a" "b") '(("a" . 1) ("b" . 2)))) "maps in ranked order")
+    (is (= '(2 1) (labels->items '("b" "a") '(("a" . 1) ("b" . 2)))) "honours ranking")
+    (is (= '(1) (labels->items '("a") '(("a" . 1) ("b" . 2)))) "drops unranked pairs")
+    ;; The reason this is not an assoc: duplicates must stay distinct.
+    (is (= '(1 2) (labels->items '("dup" "dup") '(("dup" . 1) ("dup" . 2))))
+      "equal labels claim distinct items")
+    (is (= '(1) (labels->items '("dup") '(("dup" . 1) ("dup" . 2))))
+      "one ranked duplicate claims only the first")
+    (is (= '() (labels->items '("missing") '(("a" . 1)))) "unmatched label is dropped")
+    (is (= '() (labels->items '() '(("a" . 1)))) "no ranked labels")
+    (is (= '(#f) (labels->items '("a") '(("a" . #f)))) "a #f item is still claimed")))
 
 ;; Column formatting, modelled on the nrepl.hx lookup picker: a flex Symbol
 ;; column, fixed Namespace (20) and Type (10) columns, min display width 30,
@@ -60,7 +79,10 @@
   (testing "column-widths"
     (is (= '(48 20 10) (column-widths COLS 80 30 2)) "flex takes remainder")
     (is (= '(10 20 10) (column-widths COLS 32 30 2)) "flex floors at 10")
-    (is (= '(25 0 0) (column-widths COLS 25 30 2)) "narrow collapses fixed"))
+    (is (= '(25 0 0) (column-widths COLS 25 30 2)) "narrow collapses fixed")
+    ;; With no 'flex column the leftover width is simply unused.
+    (is (= '(20 10) (column-widths (cdr COLS) 80 30 2)) "all-fixed columns keep their widths")
+    (is (= '(0 0) (column-widths (cdr COLS) 25 30 2)) "all-fixed columns collapse when narrow"))
   (testing "format-column-row"
     (is (= "> map-indexed        clojure.core         function"
          (format-column-row "> " COLS '(20 20 10) ITEM))

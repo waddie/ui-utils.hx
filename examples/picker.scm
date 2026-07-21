@@ -32,7 +32,7 @@
 (define (example-picker)
   ;; show-picker! echoes the empty-message and does not open when items is
   ;; empty. It returns a state box, which a typed command should discard so it
-  ;; is not echoed onto Helix's status line (hence the trailing (if #f #f)).
+  ;; is not echoed onto Helix's status line (hence the trailing bare `void`).
   (show-picker!
     (make-picker
       #:name ; component name
@@ -54,4 +54,4 @@
       #:empty-message
       "No fruit to pick"))
   ;; Return void so the state box is not echoed.
-  (if #f #f))
+  void)

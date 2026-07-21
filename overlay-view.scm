@@ -25,6 +25,7 @@
 (require "keys.scm")
 (require "style.scm")
 (require "draw.scm")
+(require "component.scm")
 
 (provide make-overlay-view
   open-overlay-view!
@@ -107,22 +108,18 @@
 
 (define (default-move rows get-cursor set-cursor!)
   (lambda (state delta)
-    (let* ([n (length (rows state))]
-           [c (+ (get-cursor state) delta)])
-      (if (> n 0)
-        (begin
-          (set-cursor! state (max 0 (min c (- n 1))))
-          #t)
-        #t))))
+    (let ([n (length (rows state))]
+          [c (+ (get-cursor state) delta)])
+      (when (> n 0)
+        (set-cursor! state (max 0 (min c (- n 1)))))
+      #t)))
 
 (define (default-edge rows set-cursor!)
   (lambda (state which)
     (let ([n (length (rows state))])
-      (if (> n 0)
-        (begin
-          (set-cursor! state (if (eq? which 'top) 0 (- n 1)))
-          #t)
-        #t))))
+      (when (> n 0)
+        (set-cursor! state (if (eq? which 'top) 0 (- n 1))))
+      #t)))
 
 ;;; Rendering ;;;
 
@@ -188,12 +185,8 @@
 ;;; Lifecycle ;;;
 
 (define (overlay-handlers spec)
-  (hash "handle_event"
-    (lambda (state-box event) (handle-overlay spec state-box event))
-    "cursor"
-    (lambda (state-box rect) #f)
-    "required_size"
-    (lambda (state-box size) size)))
+  (component-handlers
+    (lambda (state-box event) (handle-overlay spec state-box event))))
 
 ;;@doc
 ;; Push the overlay for `spec` with `state` (a fresh state struct). An optional

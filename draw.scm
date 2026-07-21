@@ -58,9 +58,12 @@
 
 ;;@doc
 ;; Draw the visible slice of `rows` into `area`, starting at scroll `top`,
-;; highlighting the `cursor` row. Optional `marked` is a list of marked row
-;; indices, drawn bold; optional `tag->style` overrides the styling. Each row
-;; is a hash with 'text and 'tag.
+;; highlighting the `cursor` row. Each row is a hash with 'text and 'tag.
+;;
+;; The two optionals are positional and must be passed together: `marked`, a
+;; list of marked row indices drawn bold, then `tag->style`. Passing a
+;; tag->style alone binds it to `marked` and fails inside `member`; pass '()
+;; for marked when there is nothing marked.
 (define (draw-rows buffer area rows cursor top . opt)
   (let* ([marked (if (pair? opt) (car opt) '())]
          [tag->style (if (and (pair? opt) (pair? (cdr opt))) (cadr opt) default-tag->style)]
@@ -115,8 +118,13 @@
 
 ;;@doc
 ;; Draw a vertical scrollbar at column `x`: a full-height track with a thumb
-;; sized and positioned for `scroll`/`total`/`visible`.
+;; sized and positioned for `scroll`/`total`/`visible`. A `total` of 0 draws
+;; nothing (there is nothing to scroll, and the thumb maths divides by it).
 (define (draw-scroll-indicator buffer x y height scroll total visible)
+  (when (> total 0)
+    (draw-scroll-indicator* buffer x y height scroll total visible)))
+
+(define (draw-scroll-indicator* buffer x y height scroll total visible)
   (let* ([scrollbar-height (max 1 (quotient (* height visible) total))]
          [scrollbar-pos (quotient (* scroll height) total)]
          [track-style (style-fg (style) Color/Gray)])

@@ -51,4 +51,4 @@
       #:on-accept
       (lambda (item) item)))
   ;; Return void so the state box is not echoed onto the status line.
-  (if #f #f))
+  void)

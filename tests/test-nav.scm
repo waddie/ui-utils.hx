@@ -22,6 +22,8 @@
     (nav-row 'section "Staged" #t) ; 4
     (nav-row 'file "  b.txt" #t) ; 5
     (nav-row 'commit "  c1 subject" #t))) ; 6
+(define NO-SECTIONS
+  (list (nav-row 'file "  a.txt" #t) (nav-row 'file "  b.txt" #t)))
 
 (deftest nav
   (testing "section navigation"
@@ -35,6 +37,14 @@
     (is (= 4 (parent-section-index NAV-ROWS 5 nav-section?)) "parent from file")
     (is (= 4 (parent-section-index NAV-ROWS 4 nav-section?)) "parent from section is self")
     (is (= 1 (parent-section-index NAV-ROWS 1 nav-section?)) "parent before first section clamps"))
+  ;; With no section rows at all every jump is a no-op at `from`.
+  (testing "section navigation with no sections"
+    (is (= '() (section-row-indices NO-SECTIONS nav-section?)) "no section indices")
+    (is (= 1 (next-section-index NO-SECTIONS 1 nav-section?)) "next stays put")
+    (is (= 1 (prev-section-index NO-SECTIONS 1 nav-section?)) "prev stays put")
+    (is (= 1 (parent-section-index NO-SECTIONS 1 nav-section?)) "parent stays put")
+    (is (= 0 (next-section-index '() 0 nav-section?)) "next over an empty row list")
+    (is (= 0 (parent-section-index '() 0 nav-section?)) "parent over an empty row list"))
   (testing "search-matches"
     (is (= '(3 5) (search-matches NAV-ROWS "txt" nav-text)) "search by substring")
     (is (= '(3 5) (search-matches NAV-ROWS "TXT" nav-text)) "search case-insensitive")

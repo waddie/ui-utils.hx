@@ -16,7 +16,9 @@
     (is (= '("a" "b") (non-empty-lines "a\n \nb\n")) "non-empty-lines drops blanks")
     (is (string-blank? "  ") "string-blank? spaces")
     (is (not (string-blank? " x ")) "string-blank? text")
+    (is (= '("") (split-lines "\n")) "split-lines lone newline is one empty line")
     (is (blank? #f) "blank? #f")
+    (is (blank? "") "blank? empty string")
     (is (not (blank? "x")) "blank? text"))
   (testing "trim / pad"
     (is (= "hi " (trim-start "  hi ")) "trim-start")
@@ -32,6 +34,7 @@
     (is (= "abc..." (truncate-string/dots "abcdefgh" 6)) "truncate-string/dots")
     (is (= "abc" (truncate-string/dots "abc" 6)) "truncate-string/dots fits")
     (is (= "ab" (truncate-string/dots "abcdef" 2)) "truncate-string/dots narrow")
+    (is (= "..." (truncate-string/dots "abcdef" 3)) "truncate-string/dots at ellipsis width")
     (is (= "...file.scm" (truncate-left "path/to/file.scm" 11)) "truncate-left keeps tail")
     (is (= "a.scm" (truncate-left "a.scm" 11)) "truncate-left fits")
     (is (= "ef" (truncate-left "abcdef" 2)) "truncate-left narrow"))
@@ -60,6 +63,11 @@
     (is (= '("aa bb" "cc") (word-wrap-line "aa bb cc" 5)) "word-wrap-line wraps")
     (is (= '("abc..." "xy") (word-wrap-line "abcdefgh xy" 6)) "word-wrap-line overlong word")
     (is (= '("aa bb" "cc") (word-wrap "aa bb\ncc" 5)) "word-wrap reflows paragraph")
-    (is (= '("aa" "" "bb") (word-wrap "aa\n\nbb" 10)) "word-wrap preserves paragraph break")))
+    (is (= '("aa" "" "bb") (word-wrap "aa\n\nbb" 10)) "word-wrap preserves paragraph break")
+    ;; A whitespace-only paragraph contributes its own blank line and is
+    ;; separated from its neighbours by one each, so three blanks in all.
+    (is (= '("aa" "" "" "" "bb") (word-wrap "aa\n\n \n\nbb" 10))
+      "word-wrap keeps a whitespace-only paragraph as a blank line")
+    (is (= '("") (word-wrap "" 10)) "word-wrap of the empty string")))
 
 (run-tests!)

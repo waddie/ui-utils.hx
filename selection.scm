@@ -7,6 +7,11 @@
 ;;; in their state; actions operate on the marked set, or - when nothing is
 ;;; marked - on the entry under the cursor, so the common single-target case
 ;;; needs no marking.
+;;;
+;;; That cursor fallback (`action-indices`) is the row-list policy the
+;;; overlay views use. It is deliberately not what the picker does with a
+;;; multi-select payload: there an empty selection is a meaningful answer that
+;;; the accept callback receives as '(), not a request to act on the cursor.
 
 (provide toggle-index
   toggle-value
