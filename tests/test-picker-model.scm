@@ -77,6 +77,22 @@
       "padded labels")
     (is (= "  Symbol                 "
          (format-column-header COLS '(25 0 0)))
-      "drops collapsed columns")))
+      "drops collapsed columns"))
+  (testing "fit-spans"
+    (is (= '(("ab" . k) ("cd" . s)) (fit-spans '(("ab" . k) ("cd" . s)) 10))
+      "all spans fit")
+    (is (= '(("ab" . k) ("cd" . s)) (fit-spans '(("ab" . k) ("cd" . s)) 4))
+      "exact fit keeps both whole")
+    (is (= '(("ab" . k) ("c" . s)) (fit-spans '(("ab" . k) ("cd" . s)) 3))
+      "straddling span is cut without ellipsis")
+    (is (= '(("ab" . k)) (fit-spans '(("ab" . k) ("cd" . s)) 2))
+      "spans past the edge are dropped")
+    (is (= '(("ab" . k)) (fit-spans '(("abcd" . k) ("ef" . s)) 2))
+      "first span longer than width is cut alone")
+    (is (= '() (fit-spans '(("ab" . k)) 0)) "width 0 yields no spans")
+    (is (= '() (fit-spans '(("ab" . k)) -3)) "negative width yields no spans")
+    (is (= '() (fit-spans '() 10)) "empty span list")
+    (is (= '(("" . k) ("ab" . s)) (fit-spans '(("" . k) ("ab" . s)) 10))
+      "empty-text span is preserved")))
 
 (run-tests!)

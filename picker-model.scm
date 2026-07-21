@@ -25,7 +25,8 @@
   column-accessor
   column-widths
   format-column-row
-  format-column-header)
+  format-column-header
+  fit-spans)
 
 ;; Items to skip on Ctrl-u/Ctrl-d paging.
 (define PAGE-SIZE 10)
@@ -184,3 +185,30 @@
                     [(null? (cdr cs)) (if (> w 0) label "")]
                     [else (if (> w 0) (pad-right label w) "")])])
         (loop (cdr cs) (cdr ws) #f (cons part parts))))))
+
+;;; Preview spans ;;;
+;;;
+;;; A preview line can be a list of (text . style) spans drawn left to right
+;;; rather than one styled string. Clipping them to the pane width is pure
+;;; string work, so it lives here and is unit-tested; the drawing itself is in
+;;; picker.scm.
+
+;;@doc
+;; Clip `spans`, a list of (text . style) pairs read left to right, to `width`
+;; columns. Spans that fit are kept whole, the span straddling the edge is cut,
+;; and everything past it is dropped. The cut is hard, with no ellipsis: unlike
+;; a single-styled line, the boundary here falls inside one span's styling, so
+;; appended dots would take on that span's colour and read as content. Styles
+;; are opaque and only carried through. Width <= 0 yields '().
+(define (fit-spans spans width)
+  (let loop ([ss spans]
+             [remaining width]
+             [acc '()])
+    (if (or (null? ss) (<= remaining 0))
+      (reverse acc)
+      (let* ([span (car ss)]
+             [text (car span)]
+             [len (string-length text)])
+        (if (<= len remaining)
+          (loop (cdr ss) (- remaining len) (cons span acc))
+          (reverse (cons (cons (substring text 0 remaining) (cdr span)) acc)))))))
