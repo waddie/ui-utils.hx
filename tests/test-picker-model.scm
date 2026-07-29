@@ -122,4 +122,93 @@
     (is (= '(("" . k) ("ab" . s)) (fit-spans '(("" . k) ("ab" . s)) 10))
       "empty-text span is preserved")))
 
+;; Query parsing is a port of PickerQuery::parse in helix-term, and these cases
+;; are its parse_query_test with the column names it uses (the ambiguous
+;; "another"/"anode" pair included, to pin the shortest-match rule).
+(define NAMES '("primary" "field1" "field2" "another" "anode"))
+(define (q text) (parse-column-query text NAMES "primary"))
+
+(deftest picker-column-query
+  (testing "splitting"
+    (is (= '(("primary" . "hello world")) (q "hello world")) "bare text is the primary column")
+    (is (= '(("primary" . "hello") ("field1" . "world") ("field2" . "!"))
+         (q "hello %field1 world %field2 !"))
+      "each %name takes the text after it")
+    (is (= '(("field1" . "abc") ("field2" . "def xyz")) (q "%field1 abc %field2 def xyz"))
+      "a column pattern runs to the next %name")
+    (is (= '(("primary" . "hello") ("field1" . "a b c")) (q "hello %field1 a b c"))
+      "spaces inside a pattern are kept")
+    (is (= '(("primary" . "hello")) (q "hello ")) "one trailing space is trimmed")
+    (is (= '() (q "")) "empty text has no patterns")
+    ;; Returned in column order however the query was typed, so that a caller
+    ;; applies the patterns the same way every time.
+    (is (= '(("primary" . "b") ("field2" . "a")) (q "%field2 a %primary b"))
+      "columns come back in column order"))
+  (testing "column names"
+    (is (= '(("primary" . "hello") ("another" . "abc")) (q "hello %anot abc"))
+      "a prefix names the column")
+    (is (= '(("primary" . "hello") ("anode" . "abc")) (q "hello %ano abc"))
+      "the shortest match wins an ambiguous prefix")
+    (is (= '(("primary" . "hello") ("field1" . "abc")) (q "hello %FIE abc"))
+      "names match case-insensitively")
+    (is (= '(("primary" . "hello")) (q "hello %foo")) "a trailing unknown name is dropped")
+    ;; As in Helix: only the name token goes, and its text falls back to the
+    ;; primary column rather than vanishing.
+    (is (= '(("primary" . "hello abc")) (q "hello %foo abc"))
+      "text under an unknown name falls back to primary")
+    (is (= '(("primary" . "hello") ("field1" . "xyz abc")) (q "hello %field1 xyz %fie abc"))
+      "a column named twice concatenates its patterns")
+    (is (= '(("primary" . "hello world") ("field1" . "abc")) (q "hello %fie abc %prim world"))
+      "the primary column can be named explicitly"))
+  (testing "escaping"
+    (is (= '(("primary" . "hello %field1 world")) (q "hello \\%field1 world"))
+      "an escaped percent is literal")
+    (is (= '(("primary" . "hello\\ world")) (q "hello\\ world"))
+      "other escapes reach the matcher intact")
+    (is (= '(("primary" . "\\bfoo\\b")) (q "\\bfoo\\b")) "word boundaries survive")
+    (is (= '(("field1" . "hello\\ world")) (q "%field1 hello\\ world"))
+      "escapes inside a column pattern survive")))
+
+;; Three items over the COLS fixture, with duplicate cells in the Type column
+;; (the case a set of matched items rather than matched cells would collapse).
+(define CITEMS
+  (list
+    (hash 'sym "map" 'ns "clojure.core" 'type "function")
+    (hash 'sym "mapv" 'ns "clojure.core" 'type "function")
+    (hash 'sym "map?" 'ns "clojure.core" 'type "macro")))
+(define cfilter (make-column-filter stub-fuzzy COLS 0))
+(define (syms items) (map (lambda (i) (hash-ref i 'sym)) items))
+
+(deftest picker-column-filter
+  (testing "filtering"
+    (is (= '("map" "mapv" "map?") (syms (cfilter CITEMS "")))
+      "empty text keeps everything")
+    (is (= '("mapv") (syms (cfilter CITEMS "mapv")))
+      "bare text filters the primary column")
+    (is (= '("map" "mapv") (syms (cfilter CITEMS "%t function")))
+      "a column pattern narrows, duplicate cells included")
+    (is (= '("map?") (syms (cfilter CITEMS "map %ty macro")))
+      "column patterns compose")
+    (is (= '() (syms (cfilter CITEMS "%ns missing"))) "an unmatched column empties the list")
+    (is (= '("map" "mapv" "map?") (syms (cfilter CITEMS "%zz map")))
+      "text under an unknown column filters the primary column"))
+  (testing "ordering"
+    ;; stub-fuzzy is a substring filter and so preserves order; what is under
+    ;; test is that the primary pass is the one that reorders, which shows up
+    ;; as the narrowing pass leaving the caller's order alone.
+    (is (= '("map?" "mapv" "map")
+         (syms ((make-column-filter (lambda (text candidates) (reverse (stub-fuzzy text candidates)))
+                  COLS
+                  0)
+                CITEMS
+                "map")))
+      "the primary column decides the ranking")
+    (is (= '("map" "mapv")
+         (syms ((make-column-filter (lambda (text candidates) (reverse (stub-fuzzy text candidates)))
+                  COLS
+                  0)
+                CITEMS
+                "%t function")))
+      "a narrowing column keeps the order it was given")))
+
 (run-tests!)

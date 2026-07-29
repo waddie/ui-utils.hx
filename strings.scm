@@ -23,6 +23,7 @@
   truncate-string/dots
   truncate-left
   string-prefix?
+  string-prefix-ci?
   string-suffix?
   string-take
   string-drop
@@ -144,6 +145,13 @@
   (let ([pl (string-length prefix)]
         [sl (string-length str)])
     (and (>= sl pl) (string=? (substring str 0 pl) prefix))))
+
+;;@doc
+;; #t when `str` starts with `prefix`, ignoring case.
+(define (string-prefix-ci? prefix str)
+  (let ([pl (string-length prefix)]
+        [sl (string-length str)])
+    (and (>= sl pl) (string-ci=? (substring str 0 pl) prefix))))
 
 ;;@doc
 ;; #t when `str` ends with `suffix`.

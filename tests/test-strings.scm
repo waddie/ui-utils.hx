@@ -41,6 +41,9 @@
   (testing "prefix / suffix / take / drop"
     (is (string-prefix? "ab" "abc") "string-prefix? yes")
     (is (not (string-prefix? "bc" "abc")) "string-prefix? no")
+    (is (string-prefix-ci? "AB" "abc") "string-prefix-ci? ignores case")
+    (is (string-prefix-ci? "" "abc") "string-prefix-ci? empty prefix")
+    (is (not (string-prefix-ci? "abcd" "abc")) "string-prefix-ci? longer than string")
     (is (string-suffix? "bc" "abc") "string-suffix? yes")
     (is (not (string-suffix? "ab" "abc")) "string-suffix? no")
     (is (= "ab" (string-take "abc" 2)) "string-take")

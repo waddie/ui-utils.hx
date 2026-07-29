@@ -69,6 +69,32 @@ right as spans:
 ellipsis, since the cut falls inside one span's styling. See
 `examples/picker-preview.scm`.
 
+### Column filters
+
+A columned picker can opt into the query syntax Helix's own pickers use, where
+`%name` sends the text after it to one column (in the builtin command palette,
+`%b ?` searches the bindings column for `?`):
+
+```scheme
+(make-picker #:columns columns
+             #:filter? #t
+             #:filter-columns? #t
+             #:primary-column 0   ; the default
+             ...)
+```
+
+Bare text filters the primary column. `%name` picks the column whose label
+`name` prefixes, ignoring case, shortest label first when several match, so
+`%t fn` narrows a "Type" column and `%ns core` a "Namespace" one. A space ends
+the name, which leaves multi-word labels reachable only by a prefix. Text under
+an unrecognised name falls back to the primary column, `\%` is a literal
+percent, and naming a column twice concatenates its patterns.
+
+Only the primary column ranks the result: the other columns narrow it while
+keeping the order the items were given in. `#:filter-fn` still overrides the
+whole thing. Off (the default), `%` is ordinary filter text. See
+`examples/picker-columns.scm`.
+
 ## Development
 
 ```sh

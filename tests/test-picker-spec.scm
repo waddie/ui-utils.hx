@@ -3,7 +3,7 @@
 
 ;;; test-picker-spec.scm - make-picker keyword/field correspondence
 ;;;
-;;; picker-spec has 29 positional fields and make-picker fills them in order,
+;;; picker-spec has 31 positional fields and make-picker fills them in order,
 ;;; so a reordered field or argument would silently mis-assign values of the
 ;;; same shape (the many #f-defaulted hooks especially). Every keyword is given
 ;;; a distinct sentinel here and read back through its accessor, so any such
@@ -28,6 +28,10 @@
     902
     #:filter?
     'sentinel-filter?
+    #:filter-columns?
+    'sentinel-filter-columns?
+    #:primary-column
+    906
     #:filter-fn
     (lambda (items text) "sentinel-filter-fn")
     #:on-filter-change
@@ -83,6 +87,8 @@
     (is (= 901 (picker-spec-min-display-width SPEC)) "min-display-width")
     (is (= 902 (picker-spec-column-spacing SPEC)) "column-spacing")
     (is (= 'sentinel-filter? (picker-spec-filter? SPEC)) "filter?")
+    (is (= 'sentinel-filter-columns? (picker-spec-filter-columns? SPEC)) "filter-columns?")
+    (is (= 906 (picker-spec-primary-column SPEC)) "primary-column")
     (is (= "sentinel-preview-empty" (picker-spec-preview-empty SPEC)) "preview-empty")
     (is (= "sentinel-preview-missing" (picker-spec-preview-missing SPEC)) "preview-missing")
     (is (= 903 (picker-spec-preview-scroll-window SPEC)) "preview-scroll-window")
@@ -125,6 +131,8 @@
     (is (= 30 (picker-spec-min-display-width MINIMAL)) "min-display-width defaults 30")
     (is (= 2 (picker-spec-column-spacing MINIMAL)) "column-spacing defaults 2")
     (is (not (picker-spec-filter? MINIMAL)) "filter? defaults #f")
+    (is (not (picker-spec-filter-columns? MINIMAL)) "filter-columns? defaults #f")
+    (is (= 0 (picker-spec-primary-column MINIMAL)) "primary-column defaults 0")
     (is (not (picker-spec-filter-fn MINIMAL)) "filter-fn defaults #f")
     (is (not (picker-spec-preview MINIMAL)) "preview defaults #f")
     (is (= "Nothing selected" (picker-spec-preview-empty MINIMAL)) "preview-empty default")

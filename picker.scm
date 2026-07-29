@@ -46,29 +46,22 @@
   #:mutable
   #:transparent)
 
-;; The spec's filter function, defaulting to fuzzy-match over item labels when
-;; the spec asked for filtering without supplying one. Resolved here at use
-;; rather than in make-picker so that spec construction touches no Helix
+;; The spec's filter function, defaulting to fuzzy-match over item labels (or,
+;; under #:filter-columns?, per column over the `%name pattern` query syntax)
+;; when the spec asked for filtering without supplying one. Resolved here at
+;; use rather than in make-picker so that spec construction touches no Helix
 ;; builtin and stays headlessly testable.
 (define (spec-filter-fn spec)
   (let ([given (picker-spec-filter-fn spec)])
-    (if given
-      given
-      (and (picker-spec-filter? spec)
-        (label-fuzzy-filter (picker-spec-item-label spec))))))
-
-;; The default filter: fuzzy-match (a Helix builtin) over item labels, mapped
-;; back to items. When items are their own labels this reduces to the plain
-;; string filter.
-(define (label-fuzzy-filter item-label)
-  (let ([string-filter (make-string-filter fuzzy-match)])
-    (lambda (items text)
-      (if (string=? text "")
-        items
-        (let* ([label->item (map (lambda (item) (cons (item-label item) item)) items)]
-               [labels (map car label->item)]
-               [ranked (string-filter labels text)])
-          (labels->items ranked label->item))))))
+    (cond
+      [given given]
+      [(not (picker-spec-filter? spec)) #f]
+      ;; pair?, not truthiness: an empty column list has no primary column.
+      [(and (picker-spec-filter-columns? spec) (pair? (picker-spec-columns spec)))
+        (make-column-filter fuzzy-match
+          (picker-spec-columns spec)
+          (picker-spec-primary-column spec))]
+      [else (make-item-filter fuzzy-match (picker-spec-item-label spec))])))
 
 ;;; State reads ;;;
 

@@ -25,7 +25,10 @@
   picker-boundary
   clamp-scroll
   make-string-filter
+  make-item-filter
   labels->items
+  parse-column-query
+  make-column-filter
   picker-column
   column-label
   column-accessor
@@ -46,6 +49,8 @@
   picker-spec-min-display-width
   picker-spec-column-spacing
   picker-spec-filter?
+  picker-spec-filter-columns?
+  picker-spec-primary-column
   picker-spec-filter-fn
   picker-spec-on-filter-change
   picker-spec-preview
@@ -147,6 +152,19 @@
       [(equal? (car (car ps)) label)
         (cons (cdr (car ps)) (append (reverse seen) (cdr ps)))]
       [else (loop (cdr ps) (cons (car ps) seen))])))
+
+;;@doc
+;; A filter over opaque items: (lambda (items text) ...) keeping those whose
+;; `accessor` string matches `text`, in the ranked order `fuzzy` gives. The
+;; string work is `make-string-filter`'s; this adds the item round trip.
+(define (make-item-filter fuzzy accessor)
+  (let ([string-filter (make-string-filter fuzzy)])
+    (lambda (items text)
+      (if (string=? text "")
+        items
+        (let* ([label->item (map (lambda (item) (cons (accessor item) item)) items)]
+               [ranked (string-filter (map car label->item) text)])
+          (labels->items ranked label->item))))))
 
 ;;@doc
 ;; Map a list of `ranked` labels back to items, given `pairs` of (label . item)
@@ -258,11 +276,140 @@
                     [else (if (> w 0) (pad-right label w) "")])])
         (loop (cdr cs) (cdr ws) #f (cons part parts))))))
 
+;;; Column filters ;;;
+;;;
+;;; The `%column pattern` query syntax Helix's own pickers use: bare text
+;;; filters the primary column, `%name pattern` filters the named one (in the
+;;; command palette, `%b ?` searches the bindings column for `?`). Parsing is a
+;;; port of PickerQuery::parse in helix-term, so the two read alike down to the
+;;; escape and trailing-space rules, with one deliberate difference: names are
+;;; matched case-insensitively, because a column label here heads the column on
+;;; screen and so is usually capitalised.
+
+;; The column whose name `token` prefixes, shortest name first so that "%ano"
+;; picks "anode" over "another". #f when nothing matches: text under an
+;; unrecognised name falls back to the primary column, as it does in Helix.
+(define (resolve-column-name token names)
+  (foldl
+    (lambda (name best)
+      (if (and (string-prefix-ci? token name)
+           (or (not best) (< (string-length name) (string-length best))))
+        name
+        best))
+    #f
+    names))
+
+;; File one segment's text under its column: `field` when a `%name` token
+;; selected one, `primary` otherwise. One trailing space is stripped, which
+;; keeps a space usable as a separator between column filters while leaving
+;; spaces deliberately typed inside a pattern intact. A column named twice
+;; concatenates its patterns with a space.
+(define (finish-field fields field primary text)
+  (let* ([key (if field field primary)]
+         [pat (if (string-suffix? " " text)
+               (substring text 0 (- (string-length text) 1))
+               text)])
+    (if (assoc key fields)
+      (map
+        (lambda (p) (if (equal? (car p) key) (cons key (string-append (cdr p) " " pat)) p))
+        fields)
+      (append fields (list (cons key pat))))))
+
+;; Column order, not query order, so that a caller applies the patterns
+;; deterministically. Empty patterns are dropped: they match everything.
+(define (order-by-names fields names)
+  (filter-map
+    (lambda (name)
+      (let ([entry (assoc name fields)])
+        (and entry (not (string=? (cdr entry) "")) entry)))
+    names))
+
+;;@doc
+;; Parse a picker query into an alist of (name . pattern) in `names` order.
+;; Text not preceded by a `%name` token belongs to `primary`. A `%` starts a
+;; name token, which a space ends (so multi-word column names are reachable
+;; only by a prefix); `\%` is a literal percent, and every other backslash
+;; reaches the matcher along with the character it escaped.
+(define (parse-column-query text names primary)
+  (let ([len (string-length text)])
+    (let loop ([i 0] [escaped? #f] [in-field? #f] [field #f] [acc ""] [fields '()])
+      (if (>= i len)
+        (order-by-names
+          ;; A trailing name token is not a pattern, so it is discarded.
+          (if (or in-field? (string=? acc ""))
+            fields
+            (finish-field fields field primary acc))
+          names)
+        (let ([ch (string-ref text i)])
+          (cond
+            [escaped?
+              (loop (+ i 1)
+                #f
+                in-field?
+                field
+                (string-append acc
+                  (if (char=? ch #\%) "%" (string-append "\\" (string ch))))
+                fields)]
+            [(char=? ch #\\) (loop (+ i 1) #t in-field? field acc fields)]
+            [(char=? ch #\%)
+              (if (string=? acc "")
+                (loop (+ i 1) #f #t field "" fields)
+                (loop (+ i 1) #f #t #f "" (finish-field fields field primary acc)))]
+            [(and in-field? (char=? ch #\space)) (loop (+ i 1) #f #f field "" fields)]
+            [in-field?
+              ;; The name resolves against everything typed so far, so it
+              ;; narrows as the token grows and clears when nothing matches.
+              (let ([token (string-append acc (string ch))])
+                (loop (+ i 1) #f #t (resolve-column-name token names) token fields))]
+            [else (loop (+ i 1) #f #f field (string-append acc (string ch)) fields)]))))))
+
+;; Keep the items whose `accessor` cell matches `pattern`, in the order given.
+;; Ranking is thrown away here on purpose: only the primary column orders the
+;; result, so the other columns must narrow without shuffling. Matching is a
+;; pure function of the cell text, so testing membership by cell rather than by
+;; item keeps duplicate cells (a "Type" column, say) together.
+(define (narrow-by fuzzy accessor items pattern)
+  (let* ([matched ((make-string-filter fuzzy) (map accessor items) pattern)]
+         [keep (foldl (lambda (cell h) (hash-insert h cell #t)) (hash) matched)])
+    (filter (lambda (item) (hash-contains? keep (accessor item))) items)))
+
+;;@doc
+;; A filter over items laid out in `columns` (a non-empty list of
+;; picker-column) understanding the `%column pattern` query syntax. Bare text
+;; filters the column at `primary-index` and decides the ranking; the other
+;; columns' patterns only narrow, preserving the order the items came in.
+;; `fuzzy` is Helix's `fuzzy-match` (or a stub in tests).
+(define (make-column-filter fuzzy columns primary-index)
+  (let* ([names (map column-label columns)]
+         [by-name (map (lambda (col) (cons (column-label col) (column-accessor col))) columns)]
+         [primary (list-ref names
+                   (if (and (>= primary-index 0) (< primary-index (length names)))
+                     primary-index
+                     0))]
+         [rank (make-item-filter fuzzy (cdr (assoc primary by-name)))])
+    (lambda (items text)
+      (if (string=? text "")
+        items
+        (let* ([query (parse-column-query text names primary)]
+               [narrowed (foldl
+                          (lambda (entry acc)
+                            (if (equal? (car entry) primary)
+                              acc
+                              (narrow-by fuzzy (cdr (assoc (car entry) by-name)) acc (cdr entry))))
+                          items
+                          query)]
+               [primary-pattern (assoc primary query)])
+          (if primary-pattern
+            (rank narrowed (cdr primary-pattern))
+            narrowed))))))
+
 ;;; The picker spec ;;;
 
 (struct picker-spec
   (name items item-label columns min-display-width column-spacing
     filter?
+    filter-columns?
+    primary-column
     filter-fn
     on-filter-change
     preview
@@ -295,7 +442,13 @@
 ;;   #:columns         list of picker-column for a columned list (#f: simple)
 ;;   #:min-display-width / #:column-spacing  column collapse threshold / gap
 ;;   #:filter?         type-to-filter with a filter bar (#f)
-;;   #:filter-fn       (items text) -> items; default fuzzy over item-label
+;;   #:filter-columns? filter per column with Helix's `%name pattern` query
+;;                     syntax, bare text going to the primary column (#f: one
+;;                     fuzzy match over item-label, and `%` is ordinary text)
+;;   #:primary-column  index into #:columns of the column bare text filters
+;;                     and which ranks the result (0)
+;;   #:filter-fn       (items text) -> items; overrides both of the above;
+;;                     default fuzzy over item-label
 ;;   #:on-filter-change  (text) -> any; called after the filter text actually
 ;;                     changes (not on refilter), e.g. to refetch items
 ;;   #:preview         (item width) -> list of preview lines, or #f=loading;
@@ -338,6 +491,10 @@
          [column-spacing 2]
          #:filter?
          [filter? #f]
+         #:filter-columns?
+         [filter-columns? #f]
+         #:primary-column
+         [primary-column 0]
          #:filter-fn
          [filter-fn #f]
          #:on-filter-change
@@ -388,6 +545,8 @@
   ;; use, so nothing here touches a Helix builtin.
   (picker-spec name items item-label columns min-display-width column-spacing
     filter?
+    filter-columns?
+    primary-column
     filter-fn
     on-filter-change
     preview
