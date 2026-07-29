@@ -99,7 +99,12 @@
       "padded labels")
     (is (= "  Symbol                 "
          (format-column-header COLS '(25 0 0)))
-      "drops collapsed columns"))
+      "drops collapsed columns")
+    ;; COLS collapses columns 2 and 3 only, its flex column being first. A
+    ;; fixed first column collapses too, and kept its label until the width
+    ;; guard preceded the padding branch, heading a column that was not drawn.
+    (is (= "  " (format-column-header (cdr COLS) '(0 0)))
+      "drops a collapsed first column"))
   (testing "fit-spans"
     (is (= '(("ab" . k) ("cd" . s)) (fit-spans '(("ab" . k) ("cd" . s)) 10))
       "all spans fit")

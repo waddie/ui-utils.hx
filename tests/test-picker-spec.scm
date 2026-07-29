@@ -64,6 +64,8 @@
     'sentinel-close-mode
     #:empty-message
     "sentinel-empty-message"
+    #:no-match-message
+    "sentinel-no-match-message"
     #:allow-empty?
     'sentinel-allow-empty?
     #:page-size
@@ -95,6 +97,7 @@
     (is (= '("sentinel-accept-actions") (picker-spec-accept-actions SPEC)) "accept-actions")
     (is (= 'sentinel-close-mode (picker-spec-close-mode SPEC)) "close-mode")
     (is (= "sentinel-empty-message" (picker-spec-empty-message SPEC)) "empty-message")
+    (is (= "sentinel-no-match-message" (picker-spec-no-match-message SPEC)) "no-match-message")
     (is (= 'sentinel-allow-empty? (picker-spec-allow-empty? SPEC)) "allow-empty?")
     (is (= 904 (picker-spec-page-size SPEC)) "page-size")
     (is (= 905 (picker-spec-scroll-padding SPEC)) "scroll-padding"))
@@ -130,6 +133,7 @@
     (is (= 'blue (picker-spec-selected-style MINIMAL)) "selected-style defaults 'blue")
     (is (= 'return-close (picker-spec-close-mode MINIMAL)) "close-mode default")
     (is (= "Nothing to select" (picker-spec-empty-message MINIMAL)) "empty-message default")
+    (is (= "No matches" (picker-spec-no-match-message MINIMAL)) "no-match-message default")
     (is (not (picker-spec-allow-empty? MINIMAL)) "allow-empty? defaults #f")
     (is (= PAGE-SIZE (picker-spec-page-size MINIMAL)) "page-size defaults PAGE-SIZE")
     (is (= 90 ((picker-spec-overlay-scale MINIMAL))) "overlay-scale defaults to 90")))

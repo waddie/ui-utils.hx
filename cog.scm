@@ -16,5 +16,5 @@
 ;;; does the same by hand.
 
 (define package-name 'ui-utils.hx)
-(define version "0.2.0")
+(define version "0.3.0")
 (define dependencies '())

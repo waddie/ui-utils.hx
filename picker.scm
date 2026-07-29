@@ -234,13 +234,19 @@
              y)])
     y))
 
-;; The empty-message keys off the *filtered* list (not the spec items), so
-;; dynamic pickers whose items live behind #:filter-fn render it too, and a
-;; filter with zero matches explains itself instead of showing a blank body.
+;; Both messages key off the *filtered* list (not the spec items), so dynamic
+;; pickers whose items live behind #:filter-fn render one too instead of
+;; showing a blank body. Which one turns on the filter text rather than the
+;; item count: an empty list under a filter is the filter's doing, and saying
+;; there is nothing to select reads as though the history itself were empty.
 (define (draw-picker-list buffer x y width height state spec)
   (if (null? (picker-state-filtered state))
     (frame-set-string! buffer x y
-      (truncate-string/dots (picker-spec-empty-message spec) width)
+      (truncate-string/dots
+        (if (equal? "" (picker-state-filter-text state))
+          (picker-spec-empty-message spec)
+          (picker-spec-no-match-message spec))
+        width)
       (style-fg (style) Color/Gray))
     (let* ([filtered (picker-state-filtered state)]
            [cursor (picker-state-cursor state)]

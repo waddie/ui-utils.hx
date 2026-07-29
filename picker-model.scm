@@ -64,6 +64,7 @@
   picker-spec-keys
   picker-spec-close-mode
   picker-spec-empty-message
+  picker-spec-no-match-message
   picker-spec-allow-empty?
   picker-spec-page-size
   picker-spec-scroll-padding
@@ -245,6 +246,11 @@
              [w (car ws)]
              [label (hash-ref col 'label)]
              [part (cond
+                    ;; Ahead of the first? branch, which pads to w - 2 only
+                    ;; when the label already fits and otherwise returns it
+                    ;; bare. A collapsed first column would keep its label
+                    ;; that way and push the header right of its rows.
+                    [(= w 0) ""]
                     [first? (if (> w (string-length label))
                              (pad-right label (max 0 (- w 2)))
                              label)]
@@ -275,6 +281,7 @@
     keys
     close-mode
     empty-message
+    no-match-message
     allow-empty?
     page-size
     scroll-padding
@@ -311,6 +318,10 @@
 ;;   #:close-mode      'return-close or 'pop
 ;;   #:empty-message   echoed when opened with no items, or rendered in the
 ;;                     body under #:allow-empty?
+;;   #:no-match-message  rendered in the body when a filter matches nothing.
+;;                     Separate from empty-message because the two states read
+;;                     alike but are not: one says the list is empty, the
+;;                     other that the filter emptied it ("No matches")
 ;;   #:allow-empty?    open even with zero items, rendering empty-message in
 ;;                     the list body (#f)
 ;;   #:page-size / #:scroll-padding / #:overlay-scale  geometry tuning
@@ -363,6 +374,8 @@
          [close-mode 'return-close]
          #:empty-message
          [empty-message "Nothing to select"]
+         #:no-match-message
+         [no-match-message "No matches"]
          #:allow-empty?
          [allow-empty? #f]
          #:page-size
@@ -393,6 +406,7 @@
     keys
     close-mode
     empty-message
+    no-match-message
     allow-empty?
     page-size
     scroll-padding
