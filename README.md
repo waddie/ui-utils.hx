@@ -37,7 +37,7 @@ manual install from a checkout:
 ```
 
 Modules are documented in their headers. The pure modules (`strings`, `scroll`,
-`nav`, `selection`, `menu-model`, `picker-model`, `geometry-model`,
+`nav`, `selection`, `line-edit`, `menu-model`, `picker-model`, `geometry-model`,
 `component`) have no Helix dependencies and load under the bare `steel` CLI;
 the rest (`geometry`, `keys`, `style`, `draw`, `overlay-view`, `menu`,
 `picker`) require `helix/components` and only load inside Helix.
@@ -68,6 +68,26 @@ right as spans:
 `'()` draws a blank line. Span lines are clipped to the pane width without an
 ellipsis, since the cut falls inside one span's styling. See
 `examples/picker-preview.scm`.
+
+### The filter line
+
+Under `#:filter? #t` the line is editable, same keys as the builtin pickers:
+
+| Key                    | Action                   |
+| ---------------------- | ------------------------ |
+| `Left`, `C-b`          | back a character         |
+| `Right`, `C-f`         | forward a character      |
+| `Alt-b`, `C-Left`      | back a word              |
+| `Alt-f`, `C-Right`     | forward a word           |
+| `C-a` / `C-e`          | line start / line end    |
+| `Backspace`            | delete before the caret  |
+| `Delete`               | delete at the caret      |
+| `C-w`, `Alt-Backspace` | delete the previous word |
+| `Alt-d`, `Alt-Delete`  | delete the next word     |
+| `C-k`                  | kill to end of line      |
+
+The caret arithmetic is `line-edit.scm`, which is pure and reusable by any
+other one-line input.
 
 ### Column filters
 

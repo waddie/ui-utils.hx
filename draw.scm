@@ -13,6 +13,7 @@
 (require-builtin helix/components)
 (require "strings.scm")
 (require "style.scm")
+(require "line-edit.scm")
 
 (provide bordered-block
   draw-frame
@@ -100,19 +101,36 @@
         (tag->style tag #f)))))
 
 ;;@doc
-;; Draw a Helix-style filter input line: filter text + block cursor on the
-;; left, "filtered/total" count right-aligned.
-(define (draw-filter-bar buffer x y width filter-text filtered-count total-count)
-  (let* ([cursor-char "█"]
+;; Draw a Helix-style filter input line: filter text with a block cursor on the
+;; left, "filtered/total" count right-aligned. The optional trailing argument is
+;; the caret's character index, defaulting to the end of the text.
+;;
+;; Past the last character the cursor is a block of its own; over a character it
+;; is that cell drawn reversed, so the character under it stays readable. The
+;; text scrolls to keep the caret in the field (see `line-window`), which is
+;; why nothing here truncates: the window has already done it.
+(define (draw-filter-bar buffer x y width filter-text filtered-count total-count . opt)
+  (let* ([caret (if (pair? opt) (car opt) (string-length filter-text))]
+         [cursor-char "█"]
          [count-text (string-append (number->string filtered-count) "/" (number->string total-count))]
          [count-len (string-length count-text)]
          [text-style (style)]
-         [max-filter-width (- width count-len 1)])
+         ;; One column beyond the text for the cursor at the end of the line.
+         [max-filter-width (- width count-len 1)]
+         [window (line-window filter-text caret max-filter-width)]
+         [visible (car window)]
+         [column (cdr window)])
     ;; Clear the line
     (frame-set-string! buffer x y (make-string width #\space) (style))
-    ;; Filter text with cursor (left side)
-    (let ([display-text (string-append filter-text cursor-char)])
-      (frame-set-string! buffer x y (truncate-string/dots display-text max-filter-width) text-style))
+    (when (> max-filter-width 0)
+      ;; Filter text (left side)
+      (frame-set-string! buffer x y visible text-style)
+      ;; Cursor, over the character at the caret or past the end of the text
+      (if (< column (string-length visible))
+        (frame-set-string! buffer (+ x column) y
+          (substring visible column (+ column 1))
+          (style-with-reversed text-style))
+        (frame-set-string! buffer (+ x column) y cursor-char text-style)))
     ;; Count (right side)
     (frame-set-string! buffer (+ x (- width count-len)) y count-text text-style)))
 

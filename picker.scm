@@ -9,6 +9,11 @@
 ;;; never mutates editor buffers; accepting invokes a caller-supplied
 ;;; callback.
 ;;;
+;;; The filter line is a one-line text input with a caret, editable under
+;;; Helix's prompt keys. The caret arithmetic is line-edit.scm; this file owns
+;;; the key map and the state. Helix draws no cursor into an overlay
+;;; component, so the block in the filter bar is ours to place.
+;;;
 ;;; The component knows nothing of what it lists: items are opaque, and the
 ;;; spec (`make-picker`) supplies accessors and hooks. Preview caching belongs
 ;;; in the caller's `#:preview` closure (memoize there if fetching is
@@ -28,6 +33,7 @@
 (require "strings.scm")
 (require "selection.scm")
 (require "picker-model.scm")
+(require "line-edit.scm")
 (require "draw.scm")
 (require "component.scm")
 
@@ -39,10 +45,13 @@
   picker-refilter!
   picker-current-item)
 
-;; filtered/cursor/scroll/preview-scroll/filter-text/selected mutate in place;
-;; preview-width tracks the pane width across renders so preview scrolling can
-;; re-derive line counts.
-(struct picker-state (spec filtered cursor scroll preview-scroll filter-text selected preview-width)
+;; filtered/cursor/scroll/preview-scroll/filter-text/filter-caret/selected
+;; mutate in place; preview-width tracks the pane width across renders so
+;; preview scrolling can re-derive line counts. filter-caret is a character
+;; index into filter-text, and has to live here rather than in the spec: it is
+;; per-session state, and the draw reads it to place the cursor.
+(struct picker-state
+  (spec filtered cursor scroll preview-scroll filter-text filter-caret selected preview-width)
   #:mutable
   #:transparent)
 
@@ -96,10 +105,11 @@
   (set-picker-state-preview-scroll! state 0)
   c)
 
-(define (set-filter! spec state text)
+(define (set-filter! spec state text caret)
   (let ([old-text (picker-state-filter-text state)])
     (set-picker-state-filtered! state ((spec-filter-fn spec) (picker-spec-items spec) text))
     (set-picker-state-filter-text! state text)
+    (set-picker-state-filter-caret! state (max 0 (min caret (string-length text))))
     (set-picker-state-cursor! state 0)
     (set-picker-state-scroll! state 0)
     (set-picker-state-preview-scroll! state 0)
@@ -114,7 +124,7 @@
 (define (picker-refilter! state)
   (let ([spec (picker-state-spec state)])
     (when (spec-filter-fn spec)
-      (set-filter! spec state (picker-state-filter-text state)))
+      (set-filter! spec state (picker-state-filter-text state) (picker-state-filter-caret state)))
     #t))
 
 (define (scroll-preview! spec state delta)
@@ -208,7 +218,8 @@
                  (picker-state-filter-text state)
                  (length (picker-state-filtered state))
                  (max (length (picker-state-filtered state))
-                   (length (picker-spec-items (picker-state-spec state)))))
+                   (length (picker-spec-items (picker-state-spec state))))
+                 (picker-state-filter-caret state))
                (frame-set-string! buffer px (+ y 1) (make-string width #\─) (style))
                (+ y 2))
              y)]
@@ -357,17 +368,54 @@
           [(picker-spec-filter? spec) (handle-filter-keys spec state state-box event)]
           [else (handle-plain-keys spec state state-box event)])))))
 
+;; Move the caret and nothing else. An edit re-runs the filter and sends the
+;; list cursor back to the top; a motion within the line must do neither.
+(define (move-caret! state caret)
+  (set-picker-state-filter-caret! state caret)
+  event-result/consume)
+
+;; Apply a line-edit result, which is (text . caret).
+(define (edit-filter! spec state result)
+  (set-filter! spec state (car result) (cdr result))
+  event-result/consume)
+
 ;; The type-to-filter profile (the lookup-picker key map): navigation on
-;; arrows/C-p/C-n/Tab, paging on C-u/C-d, boundaries on Home/End, preview
-;; scrolling on S-Up/S-Down and PageUp/PageDown, Backspace edits the filter,
-;; and any other character lands in it.
+;; arrows/C-p/C-n/Tab, paging on C-u/C-d, list boundaries on Home/End, preview
+;; scrolling on S-Up/S-Down and PageUp/PageDown, and the filter line itself
+;; edited under Helix's own prompt keys (book/src/keymap.md), less the ones a
+;; picker spends on its list. C-u and C-d page here as they do in Helix's
+;; picker, so the prompt's kill-to-start is unreachable and forward deletion
+;; lives on Delete alone.
+;;
+;; Order matters twice over. The key-code predicates ignore modifiers, so the
+;; Ctrl and Alt forms of Left, Right, Backspace and Delete have to be tested
+;; before the bare ones or they never fire. And the character fallback comes
+;; last, because a modified keypress still carries its character.
 (define (handle-filter-keys spec state state-box event)
+  (define text (picker-state-filter-text state))
+  (define caret (picker-state-filter-caret state))
   (cond
-    [(key-event-backspace? event)
-      (let ([text (picker-state-filter-text state)])
-        (when (> (string-length text) 0)
-          (set-filter! spec state (substring text 0 (- (string-length text) 1)))))
-      event-result/consume]
+    ;; Word motions and word deletions: the modified forms, first.
+    [(or (alt-char? event #\b) (and (key-event-left? event) (ctrl-modifier? event)))
+      (move-caret! state (line-move-word text caret 'back))]
+    [(or (alt-char? event #\f) (and (key-event-right? event) (ctrl-modifier? event)))
+      (move-caret! state (line-move-word text caret 'forward))]
+    [(or (ctrl-char? event #\w)
+        (and (key-event-backspace? event) (or (alt-modifier? event) (ctrl-modifier? event))))
+      (edit-filter! spec state (line-delete-word-back text caret))]
+    [(or (alt-char? event #\d)
+        (and (key-event-delete? event) (or (alt-modifier? event) (ctrl-modifier? event))))
+      (edit-filter! spec state (line-delete-word-forward text caret))]
+    ;; Character motions, line boundaries, and the deletions.
+    [(or (key-event-left? event) (ctrl-char? event #\b))
+      (move-caret! state (line-move-char text caret -1))]
+    [(or (key-event-right? event) (ctrl-char? event #\f))
+      (move-caret! state (line-move-char text caret 1))]
+    [(ctrl-char? event #\a) (move-caret! state (line-boundary text 'start))]
+    [(ctrl-char? event #\e) (move-caret! state (line-boundary text 'end))]
+    [(ctrl-char? event #\k) (edit-filter! spec state (line-kill-to-end text caret))]
+    [(key-event-backspace? event) (edit-filter! spec state (line-delete-back text caret))]
+    [(key-event-delete? event) (edit-filter! spec state (line-delete-forward text caret))]
     [(and (key-event-up? event) (shift-modifier? event))
       (scroll-preview! spec state -1)
       event-result/consume]
@@ -400,8 +448,7 @@
       ;; filter. Only unmodified and shifted keypresses are text.
       (let ([ch (key-event-char event)])
         (when (and ch (or (no-modifier? event) (shift-modifier? event)))
-          (set-filter! spec state
-            (string-append (picker-state-filter-text state) (string ch)))))
+          (edit-filter! spec state (line-insert text caret ch))))
       event-result/consume]))
 
 ;; The plain profile (server/alias pickers): j/k movement and, under
@@ -449,6 +496,7 @@
                    0
                    0
                    ""
+                   0
                    (picker-spec-initial-selection spec)
                    INITIAL-PREVIEW-WIDTH)]
            [state-box (box state)]

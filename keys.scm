@@ -14,6 +14,8 @@
 (provide no-modifier?
   char-is?
   ctrl-char?
+  alt-char?
+  ctrl-modifier?
   shift-modifier?
   alt-modifier?)
 
@@ -37,6 +39,21 @@
 (define (ctrl-char? event ch)
   (and (equal? (key-event-modifier event) key-modifier-ctrl)
     (equal? (key-event-char event) ch)))
+
+;;@doc
+;; #t when `event` is Alt + `ch`.
+(define (alt-char? event ch)
+  (and (equal? (key-event-modifier event) key-modifier-alt)
+    (equal? (key-event-char event) ch)))
+
+;;@doc
+;; #t when the ctrl modifier (alone) is held.
+;;
+;; `ctrl-char?` cannot answer for Ctrl-Left and its like: those carry a key
+;; code rather than a character, so the modifier has to be asked about on its
+;; own.
+(define (ctrl-modifier? event)
+  (equal? (key-event-modifier event) key-modifier-ctrl))
 
 ;;@doc
 ;; #t when the shift modifier (alone) is held.
