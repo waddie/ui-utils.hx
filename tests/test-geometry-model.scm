@@ -39,4 +39,36 @@
     (is (= '(40 0) (two-pane-split 40 72)) "below the threshold the preview is off")
     (is (= '(0 0) (two-pane-split 0 72)) "zero width")))
 
+(define (flex n) (hash 'flex n))
+(define (fixed n) (hash 'width n))
+
+(deftest geometry-layout-spans
+  (testing "flexing columns"
+    (is (= '((0 . 50) (50 . 50)) (layout-spans (list (flex 1) (flex 1)) 100))
+      "two equal columns")
+    (is (= '((0 . 34) (34 . 33) (67 . 33))
+         (layout-spans (list (flex 1) (flex 1) (flex 1)) 100))
+      "leftover goes to the first column")
+    (is (= '((0 . 75) (75 . 25)) (layout-spans (list (flex 3) (flex 1)) 100))
+      "weighted shares")
+    (is (= '((0 . 0) (0 . 0)) (layout-spans (list (flex 1) (flex 1)) 0))
+      "no width to give"))
+  (testing "fixed columns"
+    (is (= '((0 . 5) (5 . 1) (6 . 4)) (layout-spans (list (fixed 5) (fixed 1) (fixed 4)) 100))
+      "fixed columns take their width and no more")
+    (is (= '((0 . 6) (6 . 4)) (layout-spans (list (fixed 6) (fixed 8)) 10))
+      "the overflowing column clamps to the room left")
+    (is (= '((0 . 4) (4 . 0) (4 . 0)) (layout-spans (list (fixed 6) (fixed 2) (flex 1)) 4))
+      "columns past the end are zero wide"))
+  (testing "mixed"
+    ;; 5 + 1 + 5 fixed = 11; 89 left, split evenly with the odd column first.
+    (is (= '((0 . 5) (5 . 45) (50 . 1) (51 . 5) (56 . 44))
+         (layout-spans (list (fixed 5) (flex 1) (fixed 1) (fixed 5) (flex 1)) 100))
+      "gutters and line numbers around two text columns")
+    (is (= '((0 . 3) (3 . 97)) (layout-spans (list (fixed 3) (hash)) 100))
+      "a span with neither key flexes with weight 1"))
+  (testing "degenerate"
+    (is (= '() (layout-spans '() 100)) "no spans")
+    (is (= '((0 . 0)) (layout-spans (list (flex 0)) 100)) "zero weight takes nothing")))
+
 (run-tests!)

@@ -4,16 +4,29 @@
 ;;; draw.scm - buffer drawing helpers
 ;;;
 ;;; Pure presentation: it knows nothing of the caller's model. The caller
-;;; hands over a list of "rows" (each a hash with display `text` and a style
-;;; `tag`) plus cursor and scroll positions, and these helpers paint them into
-;;; the component buffer with a border, a title, and a status line. Styling is
-;;; injected: every function takes an optional trailing tag->style (see
-;;; style.scm), defaulting to `default-tag->style`. Requires helix/components.
+;;; hands over a list of "rows" plus cursor and scroll positions, and these
+;;; helpers paint them into the component buffer with a border, a title, and a
+;;; status line. Styling is injected: every function takes an optional trailing
+;;; tag->style (see style.scm), defaulting to `default-tag->style`. Requires
+;;; helix/components.
+;;;
+;;; A row is one of two shapes:
+;;;
+;;;   (hash 'text "..." 'tag 'file)          one style across the whole line
+;;;   (hash 'spans (list span ...))          columns, each styled separately
+;;;
+;;; where a span is (hash 'text "..." 'tag <tag> 'width N) for a fixed column
+;;; or (hash 'text "..." 'tag <tag> 'flex N) for a weighted share of what is
+;;; left (see `layout-spans`). Span rows exist for content that needs two
+;;; colours on one line, a side-by-side diff being the motivating case; the
+;;; column widths are resolved here, where the drawing width is known, so the
+;;; caller can build rows without it.
 
 (require-builtin helix/components)
 (require "strings.scm")
 (require "style.scm")
 (require "line-edit.scm")
+(require "geometry-model.scm")
 
 (provide bordered-block
   draw-frame
@@ -59,7 +72,8 @@
 
 ;;@doc
 ;; Draw the visible slice of `rows` into `area`, starting at scroll `top`,
-;; highlighting the `cursor` row. Each row is a hash with 'text and 'tag.
+;; highlighting the `cursor` row. A row carries either 'text and 'tag, or
+;; 'spans (see the module header); the two shapes can be mixed in one list.
 ;;
 ;; The two optionals are positional and must be passed together: `marked`, a
 ;; list of marked row indices drawn bold, then `tag->style`. Passing a
@@ -77,15 +91,30 @@
     (let loop ([i top])
       (when (< i end)
         (let* ([row (list-ref rows i)]
-               [tag (hash-ref row 'tag)]
-               [text (hash-ref row 'text)]
                [selected? (= i cursor)]
                [marked? (and (not selected?) (member i marked) #t)]
                [screen-y (+ y (- i top))])
-          (frame-set-string! buffer x screen-y
-            (pad-right (truncate-string text w) w)
-            (tag->style tag selected? marked?))
+          (if (hash-contains? row 'spans)
+            (draw-span-row buffer x screen-y w (hash-ref row 'spans) selected? marked? tag->style)
+            (frame-set-string! buffer x screen-y
+              (pad-right (truncate-string (hash-ref row 'text) w) w)
+              (tag->style (hash-ref row 'tag) selected? marked?)))
           (loop (+ i 1)))))))
+
+;; One span row: resolve the column positions for the drawing width, then paint
+;; each column separately so it carries its own style. Zero-width columns (the
+;; row is narrower than its fixed parts) are skipped.
+(define (draw-span-row buffer x y w spans selected? marked? tag->style)
+  (let loop ([ss spans] [places (layout-spans spans w)])
+    (when (and (pair? ss) (pair? places))
+      (let ([span (car ss)]
+            [sx (car (car places))]
+            [sw (cdr (car places))])
+        (when (> sw 0)
+          (frame-set-string! buffer (+ x sx) y
+            (pad-right (truncate-string (hash-ref span 'text) sw) sw)
+            (tag->style (hash-ref span 'tag) selected? marked?)))
+        (loop (cdr ss) (cdr places))))))
 
 ;;@doc
 ;; Draw `text` on the bottom line of `area` (the status/echo line), styled by

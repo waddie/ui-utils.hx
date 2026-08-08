@@ -69,6 +69,32 @@ right as spans:
 ellipsis, since the cut falls inside one span's styling. See
 `examples/picker-preview.scm`.
 
+### Row spans
+
+A row given to `draw-rows` (and so to an `overlay-view`) is normally one string
+under one style tag:
+
+```scheme
+(hash 'text "  modified src/main.rs" 'tag 'file)
+```
+
+A row needing several styles on one line declares columns instead:
+
+```scheme
+(hash 'spans
+      (list (hash 'text "  12 " 'tag 'diff-context 'width 5)
+            (hash 'text old-line 'tag 'diff-del    'flex 1)
+            (hash 'text "│"      'tag 'diff-meta   'width 1)
+            (hash 'text new-line 'tag 'diff-add    'flex 1)))
+```
+
+`'width` fixes a column; `'flex` takes a weighted share of what is left (a span
+with neither flexes with weight 1). `layout-spans` (in `geometry-model`)
+resolves the positions at draw time, where the width is known, so a caller can
+build rows without it. Fixed columns that overflow the row clamp the rest to
+zero width. Cursor and marked styling apply per span, so the highlight still
+covers the whole line. The two row shapes can be mixed in one list.
+
 ### The filter line
 
 Under `#:filter? #t` the line is editable, same keys as the builtin pickers:
