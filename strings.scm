@@ -19,6 +19,7 @@
   trim-start
   string-trim
   pad-right
+  pad-left
   truncate-string
   truncate-string/dots
   truncate-left
@@ -106,6 +107,16 @@
     (if (>= len width)
       str
       (string-append str (make-string (- width len) #\space)))))
+
+;;@doc
+;; Pad `str` on the left with spaces to at least `width` columns, right-aligning
+;; it. Strings already at or beyond `width` are returned unchanged. The counter-
+;; part to `pad-right`, for right-aligned columns such as line numbers.
+(define (pad-left str width)
+  (let ([len (string-length str)])
+    (if (>= len width)
+      str
+      (string-append (make-string (- width len) #\space) str))))
 
 ;;@doc
 ;; Truncate `str` to at most `width` characters, appending a single-character

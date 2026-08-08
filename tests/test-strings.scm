@@ -25,7 +25,10 @@
     (is (= " hi" (trim-end " hi  ")) "trim-end")
     (is (= "hi" (string-trim "  hi  ")) "string-trim")
     (is (= "ab  " (pad-right "ab" 4)) "pad-right")
-    (is (= "abcd" (pad-right "abcd" 4)) "pad-right at width"))
+    (is (= "abcd" (pad-right "abcd" 4)) "pad-right at width")
+    (is (= "  ab" (pad-left "ab" 4)) "pad-left")
+    (is (= "abcd" (pad-left "abcd" 4)) "pad-left at width")
+    (is (= "abcde" (pad-left "abcde" 4)) "pad-left past width"))
   (testing "truncate"
     (is (= "abc…" (truncate-string "abcdef" 4)) "truncate-string")
     (is (= "abc" (truncate-string "abc" 4)) "truncate-string fits")
