@@ -21,9 +21,11 @@
 ;;;
 ;;; Two close conventions exist in the wild and both are preserved
 ;;; (`#:close-mode`): 'pop pops this component by name before running the
-;;; accept callback, which is deterministic when the callback pushes another
-;;; component; 'return-close runs the callback and returns
-;;; event-result/close, popping whatever is then top of the stack.
+;;; accept callback; 'return-close runs the callback and returns
+;;; event-result/close, which removes this component by its own name. Helix
+;;; popped whatever was top of the stack instead before 969f07d8, so 'pop is
+;;; the safer choice on older builds, and the clearer one when the accept
+;;; callback pushes a replacement component.
 
 (require-builtin helix/components)
 (require "helix/misc.scm")

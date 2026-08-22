@@ -71,9 +71,10 @@
       (lambda (input) (set-arg! state (hash-ref entry 'flag) (or input ""))))))
 
 ;; Pops this component by name, so the caller returns event-result/consume
-;; rather than event-result/close: close pops whatever is top of the stack at
-;; that moment, which after this pop is the layer beneath (or, on the action
-;; path, whatever the action thunk has just pushed). Same convention as
+;; rather than event-result/close. Close removes the component by its own name
+;; since Helix 969f07d8, but before that it popped whatever was top of the
+;; stack, which after this pop is the layer beneath (or, on the action path,
+;; whatever the action thunk has just pushed). Same convention as
 ;; close-picker! in picker.scm.
 (define (close-menu state)
   (pop-last-component-by-name! (menu-state-name state)))
