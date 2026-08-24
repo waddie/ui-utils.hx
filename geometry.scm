@@ -12,20 +12,23 @@
 (require "geometry-model.scm")
 
 (provide OVERLAY-BOTTOM-CLIP
+  FULL-OVERLAY-MAX-WIDTH
   MIN-AREA-WIDTH-FOR-PREVIEW
   overlay-area
   two-pane-layout)
 
 ;;@doc
-;; Centre a modal overlay within `rect`: `scale`% (default 90, clamped
-;; 10-100) of the terminal width/height, clipping OVERLAY-BOTTOM-CLIP rows
-;; from the bottom for the editor status line, centred with equal margins.
+;; Centre a modal overlay within `rect`: `scale`% of the terminal width/height,
+;; clipping OVERLAY-BOTTOM-CLIP rows from the bottom for the editor status
+;; line, centred with equal margins. `scale` is a percentage (clamped 10-100)
+;; or 'auto (the default), which fills a terminal narrower than
+;; FULL-OVERLAY-MAX-WIDTH and uses 90% above it.
 (define (overlay-area rect . opt)
   (let ([r (overlay-rect (area-x rect)
             (area-y rect)
             (area-width rect)
             (area-height rect)
-            (if (pair? opt) (car opt) 90))])
+            (if (pair? opt) (car opt) 'auto))])
     (area (list-ref r 0) (list-ref r 1) (list-ref r 2) (list-ref r 3))))
 
 ;;@doc

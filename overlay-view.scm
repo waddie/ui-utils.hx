@@ -57,7 +57,8 @@
 ;;   #:page-size     rows per C-u/C-d page (10)
 ;;   #:on-close      state-box -> any; runs before the component pops
 ;;   #:tag->style    style function (default-tag->style)
-;;   #:overlay-scale thunk -> percent, evaluated per render (90)
+;;   #:overlay-scale thunk -> percent or 'auto, evaluated per render ('auto:
+;;                   fills a terminal under 200 columns, 90% above)
 (define (make-overlay-view #:name name
          #:title
          title
@@ -90,7 +91,7 @@
          #:tag->style
          [tag->style default-tag->style]
          #:overlay-scale
-         [overlay-scale (lambda () 90)])
+         [overlay-scale (lambda () 'auto)])
   (let* ([move-fn (or move! (default-move rows get-cursor set-cursor!))]
          [page-fn (or page! move-fn)]
          [edge-fn (or edge! (default-edge rows set-cursor!))])

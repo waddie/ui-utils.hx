@@ -477,7 +477,9 @@
 ;;                     other that the filter emptied it ("No matches")
 ;;   #:allow-empty?    open even with zero items, rendering empty-message in
 ;;                     the list body (#f)
-;;   #:page-size / #:scroll-padding / #:overlay-scale  geometry tuning
+;;   #:page-size / #:scroll-padding  geometry tuning
+;;   #:overlay-scale   thunk -> percent, or 'auto ('auto): fills a terminal
+;;                     under 200 columns, 90% above
 (define (make-picker #:name name
          #:items
          items
@@ -540,7 +542,7 @@
          #:scroll-padding
          [scroll-padding SCROLL-PADDING]
          #:overlay-scale
-         [overlay-scale (lambda () 90)])
+         [overlay-scale (lambda () 'auto)])
   ;; filter-fn is stored as given: picker.scm resolves the fuzzy default at
   ;; use, so nothing here touches a Helix builtin.
   (picker-spec name items item-label columns min-display-width column-spacing

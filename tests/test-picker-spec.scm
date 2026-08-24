@@ -144,6 +144,6 @@
     (is (= "No matches" (picker-spec-no-match-message MINIMAL)) "no-match-message default")
     (is (not (picker-spec-allow-empty? MINIMAL)) "allow-empty? defaults #f")
     (is (= PAGE-SIZE (picker-spec-page-size MINIMAL)) "page-size defaults PAGE-SIZE")
-    (is (= 90 ((picker-spec-overlay-scale MINIMAL))) "overlay-scale defaults to 90")))
+    (is (= 'auto ((picker-spec-overlay-scale MINIMAL))) "overlay-scale defaults to auto")))
 
 (run-tests!)

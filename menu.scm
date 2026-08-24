@@ -108,14 +108,15 @@
 ;; menu-info / menu-switch / menu-arg / menu-action). Switch keys toggle in
 ;; place; an action key closes the menu and runs its thunk with the current
 ;; switch-state hash. Options: `#:name` the component name, `#:tag->style`
-;; the styling function, `#:overlay-scale` a thunk -> percent per render.
+;; the styling function, `#:overlay-scale` a thunk -> percent or 'auto per
+;; render ('auto fills a terminal under 200 columns, 90% above).
 (define (show-menu title entries
          #:name
          [name "ui-menu"]
          #:tag->style
          [tag->style default-tag->style]
          #:overlay-scale
-         [overlay-scale (lambda () 90)])
+         [overlay-scale (lambda () 'auto)])
   (let* ([state-box (box (menu-state title entries (initial-switches entries)
                           name
                           tag->style

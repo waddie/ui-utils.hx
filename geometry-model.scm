@@ -10,8 +10,10 @@
 ;;; is unit-testable headlessly. geometry.scm wraps these in `area`.
 
 (provide OVERLAY-BOTTOM-CLIP
+  FULL-OVERLAY-MAX-WIDTH
   MIN-AREA-WIDTH-FOR-PREVIEW
   clamp-scale
+  resolve-scale
   overlay-rect
   two-pane-split
   layout-spans)
@@ -19,6 +21,14 @@
 ;; Rows clipped from the bottom of the terminal so the editor status line
 ;; stays visible under the overlay.
 (define OVERLAY-BOTTOM-CLIP 2)
+
+;; Terminal width below which an 'auto overlay fills the rect rather than
+;; leaving a margin, matching Helix's own overlays (FULL_OVERLAID_MAX_WIDTH in
+;; helix-term/src/ui/overlay.rs).
+(define FULL-OVERLAY-MAX-WIDTH 200)
+
+;; Scale an 'auto overlay takes at or above FULL-OVERLAY-MAX-WIDTH.
+(define AUTO-OVERLAY-SCALE 90)
 
 ;; Minimum overlay width to show a preview pane (otherwise single-pane mode).
 (define MIN-AREA-WIDTH-FOR-PREVIEW 72)
@@ -31,13 +41,26 @@
                     (string->int scale)
                     scale))))
 
+(define (auto-scale? scale)
+  (or (eq? scale 'auto) (equal? scale "auto")))
+
+;;@doc
+;; Resolve an overlay scale against terminal width `tw`. 'auto (or "auto", as
+;; read from config) is 100 below FULL-OVERLAY-MAX-WIDTH and AUTO-OVERLAY-SCALE
+;; at or above it; any other value is clamped to 10-100 and used as given.
+(define (resolve-scale scale tw)
+  (if (auto-scale? scale)
+    (if (< tw FULL-OVERLAY-MAX-WIDTH) 100 AUTO-OVERLAY-SCALE)
+    (clamp-scale scale)))
+
 ;;@doc
 ;; Centre a modal overlay within the terminal rect `tx` `ty` `tw` `th`:
-;; `scale`% (clamped 10-100) of the width and height, clipping
-;; OVERLAY-BOTTOM-CLIP rows from the bottom for the editor status line, centred
-;; with equal margins. Returns (list x y w h).
+;; `scale`% of the width and height, clipping OVERLAY-BOTTOM-CLIP rows from the
+;; bottom for the editor status line, centred with equal margins. `scale` is a
+;; percentage (clamped 10-100) or 'auto, which fills a terminal narrower than
+;; FULL-OVERLAY-MAX-WIDTH. Returns (list x y w h).
 (define (overlay-rect tx ty tw th scale)
-  (let* ([s (clamp-scale scale)]
+  (let* ([s (resolve-scale scale tw)]
          [clipped-h (max 0 (- th OVERLAY-BOTTOM-CLIP))]
          [w (quotient (* tw s) 100)]
          [h (quotient (* clipped-h s) 100)]

@@ -50,6 +50,14 @@ and the picker spec so that spec construction stays testable.
 There is no library-level mutable state: styles and overlay scale are passed per
 call (a `tag->style` function, an `#:overlay-scale` thunk).
 
+### Overlay scale
+
+An `#:overlay-scale` thunk returns a percentage of the terminal, or `'auto`,
+the default. `'auto` fills a terminal narrower than 200 columns and takes 90%
+at or above that, the way Helix sizes its own overlays. An explicit percentage
+is honoured at any width and clamped to 10-100. Every overlay clips two rows
+from the bottom so the editor status line stays visible.
+
 ### Preview lines
 
 A picker's `#:preview` closure returns one entry per line. A line is either a
